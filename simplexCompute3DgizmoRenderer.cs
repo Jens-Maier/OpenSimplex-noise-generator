@@ -47,22 +47,22 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         }
     }
 
-    [Range(1, 40)]
+    [HideInInspector]
     public int n;
 
     [Range(1, 20)]
-    public int gridSize;
+    public int nrRepeatingUnits;
 
     [Header("Grid size (Read-Only)")]
     public float nrGridPointsX;
     public float nrGridPointsY;
     public float nrGridPointsZ;
 
-    [Range(0, 17)]
+    [Range(0, 20)]
     public int pointX;
-    [Range(0, 7)]
+    [Range(0, 20)]
     public int pointY;
-    [Range(0, 12)]
+    [Range(0, 20)]
     public int pointZ;
     public int testStepX1;
     public int testStepY1;
@@ -116,12 +116,22 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public Material allPointsMaterial;
     
 
-    [Header("Cylinder Edge Mesh")]
+    [Header("Edge Mesh")]
     [Min(0.001f)]
     public float edgeRadius = 0.015f;
     [Range(3, 24)]
     public int edgeSides = 6;
     public Material edgeMaterial;
+
+    [Header("Gradient Mesh")]
+    [Min(0.001f)]
+    public float gradientEdgeRadius = 0.015f;
+    [Range(3, 24)]
+    public int gradientEdgeSides = 6;
+    public Material gradientEdgeMaterial;
+    [Range(1, 20)]
+    public int maxGradientIndex;
+
 
     private readonly simplexCompute3DgizmoLogic logic = new simplexCompute3DgizmoLogic();
 
@@ -139,6 +149,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private float lastEdgeRadius = -1f;
     private int lastEdgeSides = -1;
 
+    private float lastGradientEdgeRadius = -1f;
+    private int lastGradientEdgeSides = -1;
+    private int lastMaxGradientIndex = 0;
+
     private static readonly int baseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int colorId = Shader.PropertyToID("_Color");
 
@@ -149,6 +163,16 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private readonly List<Vector3> edgeVertices = new List<Vector3>();
     private readonly List<int> edgeTriangles = new List<int>();
 
+    // gradient cylinder mesh data
+    private Mesh gradientMesh;
+    private MeshFilter gradientMeshFilter;
+    private MeshRenderer gradientMeshRenderer;
+    private Transform gradientChild;
+    private readonly List<Vector3> gradientVertices = new List<Vector3>();
+    private readonly List<int> gradientTriangles = new List<int>();
+    
+
+
     // all points gray icosphere mesh data
     private Mesh allPointsMesh;
     private MeshFilter allPointsMeshFilter;
@@ -157,15 +181,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private readonly List<Vector3> allPointsVertices = new List<Vector3>();
     private readonly List<int> allPointsTriangles = new List<int>();
 
-    [Header("Repeating Unit Cuboid")]
-    public bool drawRepeatingUnitCuboid = true;
-    public Color cuboidColor = new Color(0.2f, 0.7f, 1f, 0.2f);
-    public Material cuboidMaterial;
-
-    private Mesh cuboidMesh;
-    private MeshFilter cuboidMeshFilter;
-    private MeshRenderer cuboidMeshRenderer;
-    private bool lastDrawRepeatingUnitCuboid;
     private int lastPointX = -1;
     private int lastPointY = -1;
     private int lastPointZ = -1;
@@ -355,6 +370,57 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         }
         edgeMeshFilter.sharedMesh = edgeMesh;
 
+        // gradient mesh
+        if (gradientChild == null)
+        {
+            gradientChild = transform.Find("_GradientCylinders");
+            if (gradientChild == null)
+            {
+                GameObject go = new GameObject("_GradientCylinders");
+                go.transform.SetParent(transform, false);
+                gradientChild = go.transform;
+            }
+        }
+        if (gradientMeshFilter == null)
+        {
+            gradientMeshFilter = GetComponent<MeshFilter>();
+            if (gradientMeshFilter == null)
+            {
+                gradientMeshFilter = gradientChild.gameObject.AddComponent<MeshFilter>();
+            }
+        }
+
+        if (gradientMeshRenderer == null)
+        {
+            gradientMeshRenderer = gradientChild.GetComponent<MeshRenderer>();
+            if (gradientMeshRenderer == null)
+            {
+                gradientMeshRenderer = gradientChild.gameObject.AddComponent<MeshRenderer>();
+            }
+        }
+
+        if (gradientEdgeMaterial != null)
+        {
+            gradientMeshRenderer.sharedMaterial = gradientEdgeMaterial;
+        }
+        else if (gradientMeshRenderer.sharedMaterial == null)
+        {
+            gradientMeshRenderer.sharedMaterial = GetFallbackMaterial();
+        }
+
+        if (gradientMesh == null)
+        {
+            gradientMesh = new Mesh
+            {
+                name = "gradientCylenderMesh",
+                indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
+            };
+            gradientMesh.MarkDynamic();
+        }
+        gradientMeshFilter.sharedMesh = gradientMesh;
+
+        
+
         Transform allPointsChild = transform.Find("_AllPointsIcospheres");
         if (allPointsChild == null)
         {
@@ -408,97 +474,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             unitIcosphereMesh = createUnitIcosphere(1);
         }
 
-        Transform cuboidChild = transform.Find("_RepeatingUnitCuboid");
-        if (cuboidChild == null)
-        {
-            GameObject go = new GameObject("_RepeatingUnitCuboid");
-            go.transform.SetParent(transform, false);
-            cuboidChild = go.transform;
-        }
-
-        if (cuboidMeshFilter == null)
-        {
-            cuboidMeshFilter = cuboidChild.GetComponent<MeshFilter>();
-            if (cuboidMeshFilter == null)
-            {
-                cuboidMeshFilter = cuboidChild.gameObject.AddComponent<MeshFilter>  ();
-            }
-        }
-
-        if (cuboidMeshRenderer == null)
-        {
-            cuboidMeshRenderer = cuboidChild.GetComponent<MeshRenderer>();
-            if (cuboidMeshRenderer == null)
-            {
-                cuboidMeshRenderer = cuboidChild.gameObject.    AddComponent<MeshRenderer>  ();
-            }
-        }
-
-        if (cuboidMaterial != null)
-        {
-            cuboidMeshRenderer.sharedMaterial = cuboidMaterial;
-        }
-        else if (cuboidMeshRenderer.sharedMaterial == null || cuboidMeshRenderer.sharedMaterial.name != "RepeatingUnitCuboidTransparentMat")
-        {
-            cuboidMeshRenderer.sharedMaterial = EnsureTransparentMaterial(cuboidMaterial, cuboidColor);
-            //lastCuboidMaterial = cuboidMaterial;
-        }
-
-        MaterialPropertyBlock cuboidBlock = new MaterialPropertyBlock();
-        cuboidMeshRenderer.GetPropertyBlock(cuboidBlock);
-        cuboidBlock.SetColor(baseColorId, cuboidColor);
-        cuboidBlock.SetColor(colorId, cuboidColor);
-        cuboidMeshRenderer.SetPropertyBlock(cuboidBlock);
-
-        if (cuboidMesh == null)
-        {
-            cuboidMesh = new Mesh { name = "repeatingUnitCuboidMesh" };
-            cuboidMesh.MarkDynamic();
-        }
-        cuboidMeshFilter.sharedMesh = cuboidMesh;
-
+       
     }
 
-    private Material CreateTransparentCuboidMaterial(Color color)
-    {
-        Shader urpUnlitOrLit = Shader.Find("Universal Render Pipeline/Lit");
-        Shader fallback = urpUnlitOrLit != null ? urpUnlitOrLit : Shader.Find("Standard");
-        Material mat = new Material(fallback);
-        mat.name = "RepeatingUnitCuboidTransparentMat";
-
-        if (fallback.name.Contains("Universal Render Pipeline"))
-        {
-            mat.SetFloat("_Surface", 1f);
-            mat.SetFloat("_Blend", 0f);
-            mat.SetFloat("_AlphaClip", 0f);
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
-            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.DisableKeyword("_ALPHATEST_ON");
-            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-        }
-        else
-        {
-            mat.SetFloat("_Mode", 3f);
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
-            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.EnableKeyword("_ALPHABLEND_ON");
-            mat.DisableKeyword("_ALPHATEST_ON");
-            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-        }
-
-        if (mat.HasProperty(baseColorId)) mat.SetColor(baseColorId, color);
-        if (mat.HasProperty(colorId)) mat.SetColor(colorId, color);
-        return mat;
-    }
+    
 
     private Material EnsureTransparentMaterial(Material sourceMat, Color color)
     {
@@ -551,57 +530,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         return mat;
     }
 
-    private void rebuildRepeatingUnitCuboidMesh()
-    {
-        ensureMeshSetup();
-        cuboidMesh.Clear();
-
-        Vector3 size = logic.repeatingUnitSize;
-        if (!drawRepeatingUnitCuboid || size.x <= 0f || size.y <= 0f || size.z <=   0f)
-        {
-            return;
-        }
-
-        Vector3 p000 = new Vector3(0f, 0f, 0f);
-        Vector3 p100 = new Vector3(size.x, 0f, 0f);
-        Vector3 p110 = new Vector3(size.x, size.y, 0f);
-        Vector3 p010 = new Vector3(0f, size.y, 0f);
-        Vector3 p001 = new Vector3(0f, 0f, size.z);
-        Vector3 p101 = new Vector3(size.x, 0f, size.z);
-        Vector3 p111 = new Vector3(size.x, size.y, size.z);
-        Vector3 p011 = new Vector3(0f, size.y, size.z);
-
-        Vector3[] vertices =
-        {
-            // Front (-Z)
-            p000, p010, p110, p100,
-            // Back (+Z)
-            p101, p111, p011, p001,
-            // Left (-X)
-            p001, p011, p010, p000,
-            // Right (+X)
-            p100, p110, p111, p101,
-            // Bottom (-Y)
-            p001, p000, p100, p101,
-            // Top (+Y)
-            p010, p011, p111, p110
-        };
-
-        int[] triangles =
-        {
-            0, 1, 2, 0, 2, 3,
-            4, 5, 6, 4, 6, 7,
-            8, 9, 10, 8, 10, 11,
-            12, 13, 14, 12, 14, 15,
-            16, 17, 18, 16, 18, 19,
-            20, 21, 22, 20, 22, 23
-        };
-
-        cuboidMesh.SetVertices(vertices);
-        cuboidMesh.SetTriangles(triangles, 0, true);
-        cuboidMesh.RecalculateNormals();
-        cuboidMesh.RecalculateBounds();
-    }
+    
 
     private Mesh createUnitIcosphere(int subdivisions)
     {
@@ -714,12 +643,12 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         logic.testDir3 = testDir3;
         
 
-        logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out bool gridChanged, out bool logicBoundsChanged);
+        logic.updateGrid(n, nrRepeatingUnits, pointX, pointY, pointZ, out bool gridChanged, out bool logicBoundsChanged);
 
         logic.calculateMirroredPoints();
 
         n = logic.N;
-        gridSize = logic.GridSize;
+        logic.nrRepeatingUnits = nrRepeatingUnits;
         logic.pointX = pointX;
         logic.pointY = pointY;
         logic.pointZ = pointZ;
@@ -745,8 +674,11 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             logic.mirrorPoints != lastMirrorPoints;
 
         bool edgeStyleChanged = !Mathf.Approximately(edgeRadius, lastEdgeRadius) || edgeSides != lastEdgeSides;
+        
+        bool gradientEdgeStyleChanged = !Mathf.Approximately(gradientEdgeRadius, lastGradientEdgeRadius) || gradientEdgeSides != lastGradientEdgeSides || maxGradientIndex != lastMaxGradientIndex;
+
         bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints;
-        bool cuboidToggleChanged = drawRepeatingUnitCuboid != lastDrawRepeatingUnitCuboid;
+
         bool markersChanged =
             logicBoundsChanged ||
             pointSelectionChanged || 
@@ -759,7 +691,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             maxXColor != lastMaxXColor ||
             maxYColor != lastMaxYColor ||
             maxZAndRowColor != lastMaxZAndRowColor ||
-            highlightColor != lastHighlightColor;
+            highlightColor != lastHighlightColor || 
+            maxGradientIndex != lastMaxGradientIndex ||
+            gradientEdgeSides != lastGradientEdgeSides || 
+            gradientEdgeRadius != lastGradientEdgeRadius;
                
 
         if (markersChanged)
@@ -780,17 +715,21 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastMaxYColor = maxYColor;
             lastMaxZAndRowColor = maxZAndRowColor;
             lastHighlightColor = highlightColor;
+            lastMaxGradientIndex = maxGradientIndex;
+            lastGradientEdgeSides = gradientEdgeSides;
+            lastGradientEdgeRadius = gradientEdgeRadius;
         }
 
-        if (logicBoundsChanged || edgeStyleChanged || allPointsToggleChanged || cuboidToggleChanged)
+        if (logicBoundsChanged || edgeStyleChanged || allPointsToggleChanged)
         {
             rebuildEdgeMesh();
+            rebuildGradientMesh();
             rebuildAllPointsIcosphereMesh();
-            rebuildRepeatingUnitCuboidMesh();
             lastEdgeRadius = edgeRadius;
             lastEdgeSides = edgeSides;
+            lastGradientEdgeRadius = gradientEdgeRadius;
+            lastGradientEdgeSides = gradientEdgeSides;
             lastDrawAllPoints = drawAllPoints;
-            lastDrawRepeatingUnitCuboid = drawRepeatingUnitCuboid;
         }
     }
 
@@ -836,6 +775,48 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         }
     }
 
+    private void addGradientEdgeCylinder(Vector3 a, Vector3 b)
+    {
+        Vector3 delta = b - a;
+        float length = delta.magnitude;
+        if (length < 1e-5f) return;
+        
+        Vector3 dir = delta / length;
+        Quaternion rot = Quaternion.FromToRotation(Vector3.up, dir);
+
+        int sides = Mathf.Max(3, edgeSides);
+        int baseVertexCount = gradientVertices.Count;
+
+        for (int ring = 0; ring < 2; ring++)
+        {
+            Vector3 center = ring == 0 ? a : b;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = (i / (float)sides) * Mathf.PI * 2f;
+                Vector3 localOffset = new Vector3(Mathf.Cos(angle) * gradientEdgeRadius, 0f, Mathf.Sin(angle) * gradientEdgeRadius);
+                gradientVertices.Add(center + rot * localOffset);
+            }
+        }
+
+        for (int i = 0; i < sides; i++)
+        {
+            int next = (i + 1) % sides;
+
+            int b0 = baseVertexCount + i;
+            int b1 = baseVertexCount + next;
+            int t0 = baseVertexCount + sides + i;
+            int t1 = baseVertexCount + sides + next;
+
+            gradientTriangles.Add(b0);
+            gradientTriangles.Add(t0);
+            gradientTriangles.Add(t1);
+
+            gradientTriangles.Add(b0);
+            gradientTriangles.Add(t1);
+            gradientTriangles.Add(b1);
+        }
+    }
+
     private void rebuildEdgeMesh()
     {
         ensureMeshSetup();
@@ -857,6 +838,41 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         edgeMesh.RecalculateBounds();
     }
 
+    private void rebuildGradientMesh()
+    {
+        ensureMeshSetup();
+        gradientVertices.Clear();
+        gradientTriangles.Clear();
+
+        Vector3[,,] rotatedGridPoints = logic.rotatedGridPoints;
+        Vector3[,,] gradients = logic.gradients;
+        if (rotatedGridPoints != null && gradients != null && drawAllPoints)
+        {
+            int bound = 2 * logic.N;
+            if (bound > maxGradientIndex)
+            {
+                bound = maxGradientIndex;
+            }
+            for (int x = 0; x < bound; x++)
+            {
+                for (int y = 0; y < bound; y++)
+                {
+                    for (int z = 0; z < bound; z++)
+                    {
+                        Vector3 center = rotatedGridPoints[x, y, z];
+                        addGradientEdgeCylinder(center, center + gradients[x, y, z] * 0.4f);
+                    }
+                }
+            }
+        }
+
+        gradientMesh.Clear();
+        gradientMesh.SetVertices(gradientVertices);
+        gradientMesh.SetTriangles(gradientTriangles, 0, true);
+        gradientMesh.RecalculateNormals();
+        gradientMesh.RecalculateBounds();
+    }
+
     private void rebuildAllPointsIcosphereMesh()
     {
         ensureMeshSetup();
@@ -864,6 +880,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         allPointsTriangles.Clear();
 
         Vector3[,,] rotatedGridPoints = logic.rotatedGridPoints;
+        Vector3[,,] gradients = logic.gradients;
         if (rotatedGridPoints != null && unitIcosphereMesh != null && drawAllPoints)
         {
             Vector3[] srcVerts = unitIcosphereMesh.vertices;
@@ -871,6 +888,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             float radius = allPointsIcosphereSize * 0.5f;
 
             int bound = 2 * logic.N;
+            if (bound > maxGradientIndex)
+            {
+                bound = maxGradientIndex;
+            }
             for (int x = 0; x < bound; x++)
             {
                 for (int y = 0; y < bound; y++)
@@ -879,6 +900,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                     {
                         Vector3 center = rotatedGridPoints[x, y, z];
                         int vStart = allPointsVertices.Count;
+
+                        addGradientEdgeCylinder(center, center + gradients[x, y, z] * 0.4f);
 
                         for (int i = 0; i < srcVerts.Length; i++)
                         {
@@ -976,7 +999,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             ColorMeshBucket highlightBucket = getOrCreateBucket(highlightColor, sharedMat);
             foreach (Vector3 p in logic.highlightedPoints)
             {
-                appendIcosphereToBucket(highlightBucket, p, pointSize * 1.15f, srcVerts, srcTris);
+                appendIcosphereToBucket(highlightBucket, p, pointSize * 2f, srcVerts, srcTris);
             }
         }
 

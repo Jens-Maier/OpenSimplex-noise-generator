@@ -31,8 +31,9 @@ public class simplexCompute3DgizmoLogic
         }
     }
 
+
     public int N;
-    public int GridSize;
+    public int nrRepeatingUnits;
     public float unskew = 1f;
 
     public float nrGridPointsX;
@@ -60,10 +61,15 @@ public class simplexCompute3DgizmoLogic
     public int testDir2;
     public int testDir3;
     
-    
-    public int mirroredPointX_x;
-    public int mirroredPointX_y;
-    public int mirroredPointX_z;
+    public int point_100_x;
+    public int point_100_y;
+    public int point_100_z;
+    public int mirrorPoint_010_x;
+    public int mirrorPoint_010_y;
+    public int mirrorPoint_010_z;
+    public int point_001_x;
+    public int point_001_y;
+    public int point_001_z;
     
     public List<Vector3> highlightedPoints;
     public List<Vector3> mirrorPoints;
@@ -76,6 +82,7 @@ public class simplexCompute3DgizmoLogic
     public Vector3[,,] skewedGridPoints;
     public Vector3[,,] unskewedGridPoints;
     public Vector3[,,] rotatedGridPoints;
+    public Vector3[,,] gradients;
 
     private static float F3;
     private static float G3;
@@ -88,7 +95,7 @@ public class simplexCompute3DgizmoLogic
     private Vector3 row3;
     
     private int lastN = -1;
-    private int lastGridSize = -1;
+    private int lastNrRepeatingUnits = -1;
     private float lastUnskew = float.NaN;
 
     public simplexCompute3DgizmoLogic()
@@ -128,18 +135,18 @@ public class simplexCompute3DgizmoLogic
                            Vector3.Dot(row3, v));
     }
 
-    public void updateGrid(int n, int gridSize, int pointX, int pointY, int pointZ, out bool gridChanged, out bool boundsChanged)
+    public void updateGrid(int n, int nrRepeatingUnits, int pointX, int pointY, int pointZ, out bool gridChanged, out bool boundsChanged)
     {
         N = Mathf.Max(1, n);
-        GridSize = 2 * gridSize > N ? N / 2 : Mathf.Max(0, gridSize);
+        N = Mathf.Max(n, 3 * nrRepeatingUnits);
 
         int maxIndex = 2 * N - 1;
         pointX = Mathf.Clamp(pointX, 0, maxIndex);
         pointY = Mathf.Clamp(pointY, 0, maxIndex);
         pointZ = Mathf.Clamp(pointZ, 0, maxIndex);
 
-        gridChanged = N != lastN || !Mathf.Approximately(unskew, lastUnskew) || rotatedGridPoints == null;
-        boundsChanged = gridChanged || gridSize != lastGridSize;
+        gridChanged = N != lastN || nrRepeatingUnits != lastNrRepeatingUnits || !Mathf.Approximately(unskew, lastUnskew) || rotatedGridPoints == null;
+        boundsChanged = gridChanged || nrRepeatingUnits != lastNrRepeatingUnits;
 
         if (gridChanged)
         {
@@ -150,6 +157,7 @@ public class simplexCompute3DgizmoLogic
             skewedGridPoints = new Vector3[size, size, size];
             unskewedGridPoints = new Vector3[size, size, size];
             rotatedGridPoints = new Vector3[size, size, size];
+            gradients = new Vector3[size, size, size];
 
             for (int x = 0; x < N; x++)
             {
@@ -163,6 +171,11 @@ public class simplexCompute3DgizmoLogic
 
                         unskewedGridPoints[x, y, z] = p - unskew * s * Vector3.one;
                         rotatedGridPoints[x, y, z] = rotateByR(unskewedGridPoints[x, y, z]);
+
+                        // TODO: hash function...
+                        gradients[x, y, z] = new Vector3(MathF.Sin((float)x * 2.421f) * MathF.Sin((float)y * 1.211f + 2.63f) * MathF.Sin((float)z * 2.124f + 0.421f), 
+                                                         MathF.Sin((float)x * 1.433f) * MathF.Sin((float)y * 0.611f + 5.12f) * MathF.Sin((float)z * 1.253f + 0.9012f), 
+                                                         MathF.Sin((float)x * 0.231f) * MathF.Sin((float)y * 1.211f + 9.73f) * MathF.Sin((float)z * 0.132f + 0.652f)).normalized;
                     }
                 }
             }
@@ -174,7 +187,7 @@ public class simplexCompute3DgizmoLogic
         if (boundsChanged)
         {
             computeGridMetrices();
-            lastGridSize = gridSize;
+            lastNrRepeatingUnits = nrRepeatingUnits;
         }
 
         highlightPoint();
@@ -206,14 +219,18 @@ public class simplexCompute3DgizmoLogic
             return;
         }
 
-        nrGridPointsX = MathF.Round(2f * GridSize * MathF.Sqrt(3f) / 2f);
+        Vector3 point100 = 3f * rotatedGridPoints[1, 0, 0];
+        Vector3 point010 = 2f * rotatedGridPoints[1, 2, 1];
+        Vector3 point001 = 1f * rotatedGridPoints[1, 0, 3];
+
+        nrGridPointsX = nrRepeatingUnits * 3;
+        nrGridPointsY = nrRepeatingUnits * 4;
+        nrGridPointsZ = nrRepeatingUnits * 3;
 
         gridDistanceX = rotatedGridPoints[1, 1, 1].x - rotatedGridPoints[0, 0, 0].x;
         gridDistanceY = rotatedGridPoints[1, 1, 1].y - rotatedGridPoints[0, 0, 0].y;
         gridDistanceZ = rotatedGridPoints[1, 1, 1].z - rotatedGridPoints[0, 0, 0].z;
 
-        nrGridPointsY = MathF.Round(2f * GridSize * MathF.Sqrt(3f) / 2f * gridDistanceX / gridDistanceY);
-        nrGridPointsZ = MathF.Round(2f * GridSize * MathF.Sqrt(3f) / 2f * gridDistanceX / gridDistanceZ);
     }
 
     public void highlightPoint()
@@ -222,31 +239,32 @@ public class simplexCompute3DgizmoLogic
         if (highlightedPoints == null) highlightedPoints = new List<Vector3>();
         highlightedPoints.Clear();
 
-        //highlightedPoint = rotatedGridPoints[pointX, pointY, pointZ];
+        highlightedPoints.Add(rotatedGridPoints[pointX, pointY, pointZ]);
+        highlightedPoints.Add(rotatedGridPoints[0, 0, 0]);
         //mirroredPointX_x = pointX;
         //mirroredPointX_y = pointY;
         //mirroredPointX_z = pointZ;
 
-        int maxValid = N - 1;
+        //int maxValid = N - 1;
 
-        for (int i = 0; i < 10; i++)
-        {
-            int x1 = Mathf.Clamp(i * testStepX1, 0, maxValid);
-            int y1 = Mathf.Clamp(i * testStepY1, 0, maxValid);
-            int z1 = Mathf.Clamp(i * testStepZ1, 0, maxValid);
-            highlightedPoints.Add(rotatedGridPoints[x1, y1, z1]);
-
-            int x2 = Mathf.Clamp(i * testStepX2, 0, maxValid);
-            int y2 = Mathf.Clamp(i * testStepY2, 0, maxValid);
-            int z2 = Mathf.Clamp(i * testStepZ2, 0, maxValid);
-            highlightedPoints.Add(rotatedGridPoints[x2, y2, z2]);
-
-            int x3 = Mathf.Clamp(i * testStepX3, 0, maxValid);
-            int y3 = Mathf.Clamp(i * testStepY3, 0, maxValid);
-            int z3 = Mathf.Clamp(i * testStepZ3, 0, maxValid);
-            highlightedPoints.Add(rotatedGridPoints[x3, y3, z3]);
-            
-        }
+        // for (int i = 0; i < 10; i++)
+        // {
+        //     int x1 = Mathf.Clamp(i * testStepX1, 0, maxValid);
+        //     int y1 = Mathf.Clamp(i * testStepY1, 0, maxValid);
+        //     int z1 = Mathf.Clamp(i * testStepZ1, 0, maxValid);
+        //     highlightedPoints.Add(rotatedGridPoints[x1, y1, z1]);
+        // 
+        //     int x2 = Mathf.Clamp(i * testStepX2, 0, maxValid);
+        //     int y2 = Mathf.Clamp(i * testStepY2, 0, maxValid);
+        //     int z2 = Mathf.Clamp(i * testStepZ2, 0, maxValid);
+        //     highlightedPoints.Add(rotatedGridPoints[x2, y2, z2]);
+        // 
+        //     int x3 = Mathf.Clamp(i * testStepX3, 0, maxValid);
+        //     int y3 = Mathf.Clamp(i * testStepY3, 0, maxValid);
+        //     int z3 = Mathf.Clamp(i * testStepZ3, 0, maxValid);
+        //     highlightedPoints.Add(rotatedGridPoints[x3, y3, z3]);
+        //     
+        // }
         //highlightedPoint = rotatedGridPoints[
         //    testDir1 * testStepX1 + testDir2 * testStepX2 + testDir3 * testStepX3, 
         //    testDir1 * testStepY1 + testDir2 * testStepY2 + testDir3 * testStepY3, 
@@ -285,17 +303,32 @@ public class simplexCompute3DgizmoLogic
 
         if (maxValid > 1)
         {
+            Vector3 point100 = 3f * rotatedGridPoints[1, 0, 0];
+            Vector3 point010 = 2f * rotatedGridPoints[1, 2, 1];
+            Vector3 point001 = 1f * rotatedGridPoints[1, 0, 3];
+
+
+
+            // point_010
+            //mirrorPoint_010_x = ;
+            //mirrorPoint_010_y = stepY_y * ;
+            //mirrorPoint_010_z = ;
+
+            highlightedPoints.Add(point100);
+            highlightedPoints.Add(point010);
+            highlightedPoints.Add(point001);
+            
+            
+
+            float maxX = nrGridPointsX;
+            float maxY = nrGridPointsY; // TODO -> approximate cubic grid dimensions 
+            float maxZ = nrGridPointsZ; // TODO -> approximate cubic grid dimensions 
+
             int bound = 2 * N;
             for (int a = 0; a < bound; a++)
             {
                 for (int b = 0; b < bound; b++)
                 {
-
-                    float maxX = GridSize;
-                    float maxY = GridSize;
-                    float maxZ = GridSize;
-
-
                     int X = Mathf.Clamp(stepX_x * a + stepY_x * b, 0, maxValid - 1);
                     int Y = Mathf.Clamp(stepX_y * a + stepY_y * b, 0, maxValid - 1);
                     int Z = Mathf.Clamp(stepX_z * a + stepY_z * b, 0, maxValid);
@@ -424,7 +457,7 @@ public class simplexCompute3DgizmoLogic
 
         int colorLayer = 0;
         
-        for (int x = 0; x < GridSize; x++)
+        for (int x = 0; x < nrGridPointsX; x++)
         {
             Vector3 p = rotatedGridPoints[x, 0, 0];
             results.Add(new coloredMarker(getRotatedOffsetPos(p, colorLayer++, 
