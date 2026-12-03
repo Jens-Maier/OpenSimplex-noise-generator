@@ -271,7 +271,7 @@ public class simplexCompute3DgizmoLogic
 
         int maxValid = N - 1;
 
-        int stepX_x = 1;
+        int stepX_x = 2;
         int stepX_y = 0;
         int stepX_z = 0;
 
@@ -283,24 +283,60 @@ public class simplexCompute3DgizmoLogic
         int stepZ_y = 0;
         int stepZ_z = 3;
 
-        for (int a = 0; a < 10; a++)
+        if (maxValid > 1)
         {
-            for (int b = 0; b < 10; b++)
+            int bound = 2 * N;
+            for (int a = 0; a < bound; a++)
             {
-                int X = Mathf.Clamp(stepX_x * a + stepY_x * b, 0, maxValid);
-                int Y = Mathf.Clamp(stepX_y * a + stepY_y * b, 0, maxValid);
-                int Z = Mathf.Clamp(stepX_z * a + stepY_z * b, 0, maxValid);
-                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+                for (int b = 0; b < bound; b++)
+                {
 
-                X = Mathf.Clamp(stepX_x * a + stepZ_x * b, 0, maxValid);
-                Y = Mathf.Clamp(stepX_y * a + stepZ_y * b, 0, maxValid);
-                Z = Mathf.Clamp(stepX_z * a + stepZ_z * b, 0, maxValid);
-                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+                    float maxX = GridSize;
+                    float maxY = GridSize;
+                    float maxZ = GridSize;
 
-                X = Mathf.Clamp(stepY_x * a + stepZ_x * b, 0, maxValid);
-                Y = Mathf.Clamp(stepY_y * a + stepZ_y * b, 0, maxValid);
-                Z = Mathf.Clamp(stepY_z * a + stepZ_z * b, 0, maxValid);
-                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+
+                    int X = Mathf.Clamp(stepX_x * a + stepY_x * b, 0, maxValid - 1);
+                    int Y = Mathf.Clamp(stepX_y * a + stepY_y * b, 0, maxValid - 1);
+                    int Z = Mathf.Clamp(stepX_z * a + stepY_z * b, 0, maxValid);
+                    
+                    if (X <= maxX + 0.01f && Y <= maxY + 0.01f)
+                    {
+                        // xy plane
+                        mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y, Z]);
+                        mirrorPoints.Add(rotatedGridPoints[X, Y + 1, Z]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y + 1, Z]);
+                    }
+
+                    if (X <= maxX + 0.01f && Z <  maxZ + 0.01f)
+                    {
+                        // xz plane
+                        X = Mathf.Clamp(stepX_x * a + stepZ_x * b, 0, maxValid);
+                        Y = Mathf.Clamp(stepX_y * a + stepZ_y * b, 0, maxValid);
+                        Z = Mathf.Clamp(stepX_z * a + stepZ_z * b, 0, maxValid);
+                        mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y, Z]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y, Z + 1]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 2, Y, Z + 1]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y, Z + 2]);
+                        mirrorPoints.Add(rotatedGridPoints[X + 2, Y, Z + 2]);
+                    }
+
+                    if (Y <= maxY + 0.01f && Z <  maxZ + 0.01f)
+                    {
+                        // yz plane
+                        X = Mathf.Clamp(stepY_x * a + stepZ_x * b, 0, maxValid - 1);
+                        Y = Mathf.Clamp(stepY_y * a + stepZ_y * b, 0, maxValid - 1);
+                        Z = Mathf.Clamp(stepY_z * a + stepZ_z * b, 0, maxValid - 2);
+                        mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);// 1
+                        mirrorPoints.Add(rotatedGridPoints[X, Y + 1, Z]); // 2
+                        mirrorPoints.Add(rotatedGridPoints[X, Y + 1, Z + 1]); // 3
+                        mirrorPoints.Add(rotatedGridPoints[X + 1, Y + 1, Z + 2]); // 4
+                        mirrorPoints.Add(rotatedGridPoints[X, Y, Z + 1]); // 5
+                        mirrorPoints.Add(rotatedGridPoints[X, Y, Z + 2]); // 6
+                    }
+                }
             }
         }
     }
@@ -331,7 +367,7 @@ public class simplexCompute3DgizmoLogic
                             nextX.z > -0.01f && // TODO (x ???)
                             nextX.x <= maxX + 0.01f &&
                             nextX.y <= maxY + 0.01f &&
-                            nextX.z < maxZ + 0.01f)
+                            nextX.z <  maxZ + 0.01f)
                         {
                             results.Add(new gridEdge(current, nextX));
                         }
@@ -345,7 +381,7 @@ public class simplexCompute3DgizmoLogic
                             nextY.z > -0.01f && // TODO (y ???)
                             nextY.x <= maxX + 0.01f &&
                             nextY.y <= maxY + 0.01f &&
-                            nextY.z < maxZ + 0.01f)
+                            nextY.z <  maxZ + 0.01f)
                         {
                             results.Add(new gridEdge(current, nextY));
                         }
@@ -359,7 +395,7 @@ public class simplexCompute3DgizmoLogic
                             nextZ.z > -0.01f &&
                             nextZ.x <= maxX + 0.01f &&
                             nextZ.y <= maxY + 0.01f &&
-                            nextZ.z < maxZ + 0.01f)
+                            nextZ.z <  maxZ + 0.01f)
                         {
                             results.Add(new gridEdge(current, nextZ));
                         }
