@@ -64,6 +64,20 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public int pointY;
     [Range(0, 12)]
     public int pointZ;
+    public int testStepX1;
+    public int testStepY1;
+    public int testStepZ1;
+    public int testStepX2;
+    public int testStepY2;
+    public int testStepZ2;
+    public int testStepX3;
+    public int testStepY3;
+    public int testStepZ3;
+
+    public int testDir1;
+    public int testDir2;
+    public int testDir3;
+    
 
     public GameObject pointPrefab;
     public Material coloredPointsMaterial;
@@ -91,6 +105,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public Color maxZAndRowColor = new Color(0f, 0.6f, 0.8f);
     Color lastMaxZAndRowColor;
     public Color highlightColor = Color.red;
+    public Color mirrorColor = new Color(1f, 0.2f, 0f);
     Color lastHighlightColor;
 
 
@@ -154,12 +169,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private int lastPointX = -1;
     private int lastPointY = -1;
     private int lastPointZ = -1;
-    private Vector3 lastHighlightedPoint;
+    private List<Vector3> lastHighlightedPoints;
+    private List<Vector3> lastMirrorPoints;
 
 
 
     private void OnEnable()
     {
+        lastHighlightedPoints = new List<Vector3>();
+        lastMirrorPoints = new List<Vector3>();
         logic.initConstants();
         ensureMeshSetup();
         cleanupLegacyPoolChildren();
@@ -673,18 +691,48 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         pointX = Mathf.Clamp(pointX, 0, maxIndex);
         pointY = Mathf.Clamp(pointY, 0, maxIndex);
         pointZ = Mathf.Clamp(pointZ, 0, maxIndex);
+        testDir1 = Mathf.Clamp(testDir1, 0, maxIndex);
+        testDir2 = Mathf.Clamp(testDir2, 0, maxIndex);
+        testDir3 = Mathf.Clamp(testDir3, 0, maxIndex);
 
         logic.pointX = pointX;
         logic.pointY = pointY;
         logic.pointZ = pointZ;
+        logic.testStepX1 = testStepX1;
+        logic.testStepY1 = testStepY1;
+        logic.testStepZ1 = testStepZ1;
+        logic.testStepX2 = testStepX2;
+        logic.testStepY2 = testStepY2;
+        logic.testStepZ2 = testStepZ2;
+        logic.testStepX3 = testStepX3;
+        logic.testStepY3 = testStepY3;
+        logic.testStepZ3 = testStepZ3;
+        
+        
+        logic.testDir1 = testDir1;
+        logic.testDir2 = testDir2;
+        logic.testDir3 = testDir3;
+        
 
         logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out bool gridChanged, out bool logicBoundsChanged);
+
+        logic.calculateMirroredPoints();
 
         n = logic.N;
         gridSize = logic.GridSize;
         logic.pointX = pointX;
         logic.pointY = pointY;
         logic.pointZ = pointZ;
+        logic.testStepX1 = testStepX1;
+        logic.testStepY1 = testStepY1;
+        logic.testStepZ1 = testStepZ1;
+        logic.testStepX2 = testStepX2;
+        logic.testStepY2 = testStepY2;
+        logic.testStepZ2 = testStepZ2;        
+        
+        logic.testDir1 = testDir1;
+        logic.testDir2 = testDir2;
+        
         nrGridPointsX = logic.nrGridPointsX;
         nrGridPointsY = logic.nrGridPointsY;
         nrGridPointsZ = logic.nrGridPointsZ;
@@ -693,7 +741,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             pointX != lastPointX ||
             pointY != lastPointY ||
             pointZ != lastPointZ ||
-            logic.highlightedPoint != lastHighlightedPoint;
+            logic.highlightedPoints != lastHighlightedPoints ||
+            logic.mirrorPoints != lastMirrorPoints;
 
         bool edgeStyleChanged = !Mathf.Approximately(edgeRadius, lastEdgeRadius) || edgeSides != lastEdgeSides;
         bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints;
@@ -719,7 +768,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastPointX = pointX;
             lastPointY = pointY;
             lastPointZ = pointZ;
-            lastHighlightedPoint = logic.highlightedPoint;
+            lastHighlightedPoints = logic.highlightedPoints;
+            lastMirrorPoints = logic.mirrorPoints;
             lastPointSize = pointSize;
             lastZRotationStepDegrees = zRotationStepDegrees;
             lastZStackRadius = zStackRadius;
@@ -791,6 +841,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         ensureMeshSetup();
         edgeVertices.Clear();
         edgeTriangles.Clear();
+
+        logic.calculateMirroredPoints();
 
         logic.collectEdges(edgesBuffer);
         for (int i = 0; i < edgesBuffer.Count; i++)
@@ -922,7 +974,19 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         if (logic.rotatedGridPoints != null)
         {
             ColorMeshBucket highlightBucket = getOrCreateBucket(highlightColor, sharedMat);
-            appendIcosphereToBucket(highlightBucket, logic.highlightedPoint, pointSize * 1.15f, srcVerts, srcTris);
+            foreach (Vector3 p in logic.highlightedPoints)
+            {
+                appendIcosphereToBucket(highlightBucket, p, pointSize * 1.15f, srcVerts, srcTris);
+            }
+        }
+
+        if (logic.mirrorPoints != null)
+        {
+            ColorMeshBucket mirrorBucket = getOrCreateBucket(mirrorColor, sharedMat);
+            foreach (Vector3 p in logic.mirrorPoints)
+            {
+                appendIcosphereToBucket(mirrorBucket, p, pointSize * 1.1f, srcVerts, srcTris);
+            }
         }
 
         foreach (ColorMeshBucket bucket in colorBuckets.Values)

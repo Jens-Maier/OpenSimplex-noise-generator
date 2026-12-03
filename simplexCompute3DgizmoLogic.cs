@@ -46,12 +46,28 @@ public class simplexCompute3DgizmoLogic
     public int pointX;
     public int pointY;
     public int pointZ;
+    public int testStepX1;
+    public int testStepY1;
+    public int testStepZ1;
+    public int testStepX2;
+    public int testStepY2;
+    public int testStepZ2;
+    public int testStepX3;
+    public int testStepY3;
+    public int testStepZ3;
+    
+    public int testDir1;
+    public int testDir2;
+    public int testDir3;
+    
     
     public int mirroredPointX_x;
     public int mirroredPointX_y;
     public int mirroredPointX_z;
     
-    public Vector3 highlightedPoint;
+    public List<Vector3> highlightedPoints;
+    public List<Vector3> mirrorPoints;
+    
     public Vector3 mirroredPointX;
     public Vector3 mirroredPointY;
     public Vector3 mirroredPointZ;
@@ -203,11 +219,38 @@ public class simplexCompute3DgizmoLogic
     public void highlightPoint()
     {
         if (rotatedGridPoints == null) return;
+        if (highlightedPoints == null) highlightedPoints = new List<Vector3>();
+        highlightedPoints.Clear();
 
-        highlightedPoint = rotatedGridPoints[pointX, pointY, pointZ];
-        mirroredPointX_x = pointX;
-        mirroredPointX_y = pointY;
-        mirroredPointX_z = pointZ;        
+        //highlightedPoint = rotatedGridPoints[pointX, pointY, pointZ];
+        //mirroredPointX_x = pointX;
+        //mirroredPointX_y = pointY;
+        //mirroredPointX_z = pointZ;
+
+        int maxValid = N - 1;
+
+        for (int i = 0; i < 10; i++)
+        {
+            int x1 = Mathf.Clamp(i * testStepX1, 0, maxValid);
+            int y1 = Mathf.Clamp(i * testStepY1, 0, maxValid);
+            int z1 = Mathf.Clamp(i * testStepZ1, 0, maxValid);
+            highlightedPoints.Add(rotatedGridPoints[x1, y1, z1]);
+
+            int x2 = Mathf.Clamp(i * testStepX2, 0, maxValid);
+            int y2 = Mathf.Clamp(i * testStepY2, 0, maxValid);
+            int z2 = Mathf.Clamp(i * testStepZ2, 0, maxValid);
+            highlightedPoints.Add(rotatedGridPoints[x2, y2, z2]);
+
+            int x3 = Mathf.Clamp(i * testStepX3, 0, maxValid);
+            int y3 = Mathf.Clamp(i * testStepY3, 0, maxValid);
+            int z3 = Mathf.Clamp(i * testStepZ3, 0, maxValid);
+            highlightedPoints.Add(rotatedGridPoints[x3, y3, z3]);
+            
+        }
+        //highlightedPoint = rotatedGridPoints[
+        //    testDir1 * testStepX1 + testDir2 * testStepX2 + testDir3 * testStepX3, 
+        //    testDir1 * testStepY1 + testDir2 * testStepY2 + testDir3 * testStepY3, 
+        //    testDir1 * testStepZ1 + testDir2 * testStepZ2 + testDir3 * testStepZ3];
     }
 
     public Vector3 getRotatedOffsetPos(Vector3 basePos, int zLayerIndex, float zRotationStepDegrees, float zStackRadius)
@@ -219,6 +262,47 @@ public class simplexCompute3DgizmoLogic
                                        Mathf.Sin(angleRad) * zStackRadius,
                                        0f);
         return basePos + xyOffset;
+    }
+
+    public void calculateMirroredPoints()
+    {
+        if (mirrorPoints == null) mirrorPoints = new List<Vector3>();
+        mirrorPoints.Clear();
+
+        int maxValid = N - 1;
+
+        int stepX_x = 1;
+        int stepX_y = 0;
+        int stepX_z = 0;
+
+        int stepY_x = 1;
+        int stepY_y = 2;
+        int stepY_z = 1;
+
+        int stepZ_x = 1;
+        int stepZ_y = 0;
+        int stepZ_z = 3;
+
+        for (int a = 0; a < 10; a++)
+        {
+            for (int b = 0; b < 10; b++)
+            {
+                int X = Mathf.Clamp(stepX_x * a + stepY_x * b, 0, maxValid);
+                int Y = Mathf.Clamp(stepX_y * a + stepY_y * b, 0, maxValid);
+                int Z = Mathf.Clamp(stepX_z * a + stepY_z * b, 0, maxValid);
+                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+
+                X = Mathf.Clamp(stepX_x * a + stepZ_x * b, 0, maxValid);
+                Y = Mathf.Clamp(stepX_y * a + stepZ_y * b, 0, maxValid);
+                Z = Mathf.Clamp(stepX_z * a + stepZ_z * b, 0, maxValid);
+                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+
+                X = Mathf.Clamp(stepY_x * a + stepZ_x * b, 0, maxValid);
+                Y = Mathf.Clamp(stepY_y * a + stepZ_y * b, 0, maxValid);
+                Z = Mathf.Clamp(stepY_z * a + stepZ_z * b, 0, maxValid);
+                mirrorPoints.Add(rotatedGridPoints[X, Y, Z]);
+            }
+        }
     }
 
     public void collectEdges(List<gridEdge> results)
@@ -300,111 +384,21 @@ public class simplexCompute3DgizmoLogic
         results.Clear();
         if (N < 2 || rotatedGridPoints == null) return;
 
-        bool onlyOnce = true;
         int bound = 2 * N;
 
-        for (int x = 0; x < bound; x++)
+        int colorLayer = 0;
+        
+        for (int x = 0; x < GridSize; x++)
         {
-            for (int y = 0; y < bound; y++)
-            {
-                for (int z = 0; z < bound; z++)
-                {
-                    Vector3 p = rotatedGridPoints[x, y, z];
-                    if (p.x >= -0.01f && 
-                        p.y >= -0.01f &&
-                        p.z >= -0.01f &&
-                        p.x <= (nrGridPointsX + 1) * gridDistanceX + 0.01f &&
-                        p.y <= nrGridPointsY * gridDistanceY + 0.01f &&
-                        p.z <= nrGridPointsZ * gridDistanceZ + 0.01f)
-                    {
-                        int colorLayer = 0;
-
-                        if (p.x < gridDistanceX + 0.01f)
-                        {
-                            // border x = 0
-                            if (p != Vector3.zero || onlyOnce)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, zRotationStepDegrees, zStackRadius),
-                                    pointSize, 
-                                    axisBorderColorX
-                                ));
-                                onlyOnce = false;
-                            }
-                        }
-
-                        if (p.y < 0.01f)
-                        {
-                            // border y = 0
-                            if (p != Vector3.zero || onlyOnce)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, zRotationStepDegrees, zStackRadius),
-                                    pointSize, 
-                                    axisBorderColorY
-                                ));
-                                onlyOnce = false;
-                            }
-                        }
-
-                        if (p.z < 0.01f)
-                        {
-                            // border z = 0
-                            if (p != Vector3.zero || onlyOnce)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, zRotationStepDegrees, zStackRadius),
-                                    pointSize, 
-                                    axisBorderColorZ
-                                ));
-                                onlyOnce = false;
-                            }
-                        }
-
-                        if (p.x > nrGridPointsX * gridDistanceX - 0.1f)
-                        {
-                            // border x = nrGridPointsX
-                            if (p != Vector3.zero)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, zRotationStepDegrees, zStackRadius),
-                                    pointSize, 
-                                    maxXColor
-                                ));
-                            }
-                        }
-
-                        if (p.y > nrGridPointsY * gridDistanceY - 0.1f)
-                        {
-                            // border y = nrGridPointsY
-                            if (p != Vector3.zero)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, 
-                                    zRotationStepDegrees, zStackRadius),
-                                    pointSize, 
-                                    maxYColor
-                                ));
-                            }
-                        }
-                    
-                        if (p.z > (nrGridPointsZ - 1) * gridDistanceZ - 0.1f)
-                        {
-                            // border z = nrGridPointsZ
-                            if (p != Vector3.zero)
-                            {
-                                results.Add(new coloredMarker(
-                                    getRotatedOffsetPos(p, colorLayer++, zRotationStepDegrees, zStackRadius), 
-                                    pointSize, 
-                                    maxZAndRowColor
-                                ));
-                            }
-                        }
-                    
-                    }
-                }
-            }
+            Vector3 p = rotatedGridPoints[x, 0, 0];
+            results.Add(new coloredMarker(getRotatedOffsetPos(p, colorLayer++, 
+                                          zRotationStepDegrees, zStackRadius),
+                                          pointSize, maxYColor));
         }
+        
+        
+        
+        
     }
     
 }
