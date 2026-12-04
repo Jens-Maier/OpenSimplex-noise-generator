@@ -51,6 +51,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public int n;
 
     [Range(1, 20)]
+    public int gridSize;
+
+    [Range(1, 4)]
     public int nrRepeatingUnits;
 
     [Header("Grid size (Read-Only)")]
@@ -105,12 +108,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public Color maxZAndRowColor = new Color(0f, 0.6f, 0.8f);
     Color lastMaxZAndRowColor;
     public Color highlightColor = Color.red;
+    public Color highlightColor2 = Color.green;
     public Color mirrorColor = new Color(1f, 0.2f, 0f);
     Color lastHighlightColor;
+    Color lastHighlightColor2;
 
 
     [Header("All-Points Gray Icosphere")]
     public bool drawAllPoints;
+    public bool drawAllGradients;
     public float allPointsIcosphereSize = 0.06f;
     public Color allPointsIcosphereColor = new Color(0.55f, 0.55f, 0.55f, 1f);
     public Material allPointsMaterial;
@@ -119,15 +125,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     [Header("Edge Mesh")]
     [Min(0.001f)]
     public float edgeRadius = 0.015f;
-    [Range(3, 24)]
-    public int edgeSides = 6;
+    [HideInInspector]
+    public int edgeSides = 3;
     public Material edgeMaterial;
 
     [Header("Gradient Mesh")]
     [Min(0.001f)]
     public float gradientEdgeRadius = 0.015f;
-    [Range(3, 24)]
-    public int gradientEdgeSides = 6;
+    [HideInInspector]
+    public int gradientEdgeSides = 3;
     public Material gradientEdgeMaterial;
     [Range(1, 20)]
     public int maxGradientIndex;
@@ -146,12 +152,14 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private int activeCount;
 
     private bool lastDrawAllPoints;
+    private bool lastDrawAllGradients;
     private float lastEdgeRadius = -1f;
     private int lastEdgeSides = -1;
 
     private float lastGradientEdgeRadius = -1f;
     private int lastGradientEdgeSides = -1;
     private int lastMaxGradientIndex = 0;
+    private int lastNrRepeatingUnits = 0;
 
     private static readonly int baseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int colorId = Shader.PropertyToID("_Color");
@@ -185,6 +193,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private int lastPointY = -1;
     private int lastPointZ = -1;
     private List<Vector3> lastHighlightedPoints;
+    private List<Vector3> lastHighlightedPoints2;
+    
     private List<Vector3> lastMirrorPoints;
 
 
@@ -192,6 +202,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private void OnEnable()
     {
         lastHighlightedPoints = new List<Vector3>();
+        lastHighlightedPoints2 = new List<Vector3>();
         lastMirrorPoints = new List<Vector3>();
         logic.initConstants();
         ensureMeshSetup();
@@ -643,11 +654,12 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         logic.testDir3 = testDir3;
         
 
-        logic.updateGrid(n, nrRepeatingUnits, pointX, pointY, pointZ, out bool gridChanged, out bool logicBoundsChanged);
+        logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out bool gridChanged, out bool logicBoundsChanged);
 
-        logic.calculateMirroredPoints();
+        logic.mirrorGradients();
 
         n = logic.N;
+        logic.gridSize = gridSize;
         logic.nrRepeatingUnits = nrRepeatingUnits;
         logic.pointX = pointX;
         logic.pointY = pointY;
@@ -671,15 +683,17 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             pointY != lastPointY ||
             pointZ != lastPointZ ||
             logic.highlightedPoints != lastHighlightedPoints ||
+            logic.highlightedPoints2 != lastHighlightedPoints2 ||
             logic.mirrorPoints != lastMirrorPoints;
 
         bool edgeStyleChanged = !Mathf.Approximately(edgeRadius, lastEdgeRadius) || edgeSides != lastEdgeSides;
         
         bool gradientEdgeStyleChanged = !Mathf.Approximately(gradientEdgeRadius, lastGradientEdgeRadius) || gradientEdgeSides != lastGradientEdgeSides || maxGradientIndex != lastMaxGradientIndex;
 
-        bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints;
+        bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints || drawAllGradients != lastDrawAllGradients;
 
         bool markersChanged =
+            gridChanged ||
             logicBoundsChanged ||
             pointSelectionChanged || 
             !Mathf.Approximately(pointSize, lastPointSize) ||
@@ -692,9 +706,11 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             maxYColor != lastMaxYColor ||
             maxZAndRowColor != lastMaxZAndRowColor ||
             highlightColor != lastHighlightColor || 
+            highlightColor2 != lastHighlightColor2 ||
             maxGradientIndex != lastMaxGradientIndex ||
             gradientEdgeSides != lastGradientEdgeSides || 
-            gradientEdgeRadius != lastGradientEdgeRadius;
+            gradientEdgeRadius != lastGradientEdgeRadius || 
+            nrRepeatingUnits != lastNrRepeatingUnits;
                
 
         if (markersChanged)
@@ -704,6 +720,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastPointY = pointY;
             lastPointZ = pointZ;
             lastHighlightedPoints = logic.highlightedPoints;
+            lastHighlightedPoints2 = logic.highlightedPoints2;
             lastMirrorPoints = logic.mirrorPoints;
             lastPointSize = pointSize;
             lastZRotationStepDegrees = zRotationStepDegrees;
@@ -715,12 +732,14 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastMaxYColor = maxYColor;
             lastMaxZAndRowColor = maxZAndRowColor;
             lastHighlightColor = highlightColor;
+            lastHighlightColor2 = highlightColor2;
             lastMaxGradientIndex = maxGradientIndex;
             lastGradientEdgeSides = gradientEdgeSides;
             lastGradientEdgeRadius = gradientEdgeRadius;
+            lastNrRepeatingUnits = nrRepeatingUnits;
         }
 
-        if (logicBoundsChanged || edgeStyleChanged || allPointsToggleChanged)
+        if (gridChanged || logicBoundsChanged || edgeStyleChanged || allPointsToggleChanged)
         {
             rebuildEdgeMesh();
             rebuildGradientMesh();
@@ -728,8 +747,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastEdgeRadius = edgeRadius;
             lastEdgeSides = edgeSides;
             lastGradientEdgeRadius = gradientEdgeRadius;
+            lastMaxGradientIndex = maxGradientIndex;
             lastGradientEdgeSides = gradientEdgeSides;
             lastDrawAllPoints = drawAllPoints;
+            lastDrawAllGradients = drawAllGradients;
         }
     }
 
@@ -823,7 +844,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         edgeVertices.Clear();
         edgeTriangles.Clear();
 
-        logic.calculateMirroredPoints();
+        logic.mirrorGradients();
 
         logic.collectEdges(edgesBuffer);
         for (int i = 0; i < edgesBuffer.Count; i++)
@@ -846,7 +867,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
         Vector3[,,] rotatedGridPoints = logic.rotatedGridPoints;
         Vector3[,,] gradients = logic.gradients;
-        if (rotatedGridPoints != null && gradients != null && drawAllPoints)
+        if (rotatedGridPoints != null && gradients != null && drawAllGradients)
         {
             int bound = 2 * logic.N;
             if (bound > maxGradientIndex)
@@ -860,7 +881,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                     for (int z = 0; z < bound; z++)
                     {
                         Vector3 center = rotatedGridPoints[x, y, z];
-                        addGradientEdgeCylinder(center, center + gradients[x, y, z] * 0.4f);
+                        addGradientEdgeCylinder(center, center + gradients[x, y, z] * 0.2f);
                     }
                 }
             }
@@ -1000,6 +1021,11 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             foreach (Vector3 p in logic.highlightedPoints)
             {
                 appendIcosphereToBucket(highlightBucket, p, pointSize * 2f, srcVerts, srcTris);
+            }
+            ColorMeshBucket highlightBucket2 = getOrCreateBucket(highlightColor2, sharedMat);
+            foreach (Vector3 p in logic.highlightedPoints2)
+            {
+                appendIcosphereToBucket(highlightBucket2, p, pointSize * 1.8f, srcVerts, srcTris);
             }
         }
 
