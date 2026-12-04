@@ -32,6 +32,8 @@ public class simplexCompute3DgizmoLogic
         }
     }
 
+    // TODO: mirror second layer xz plane!
+
 
     public int N;
     public int gridSize;
@@ -377,19 +379,6 @@ public class simplexCompute3DgizmoLogic
             int point001_x = 1 * n;
             int point001_y = 0;
             int point001_z = 3 * n;
-            // int point110_x = (3 + 2) * n;
-            // int point110_y = (0 + 4) * n;
-            // int point110_z = (0 + 2) * n;
-            // int point101_x = (3 + 1) * n;
-            // int point101_y = 0 + 0;
-            // int point101_z = (0 + 3) * n;
-            // int point011_x = (2 + 1) * n;
-            // int point011_y = (4 + 0) * n;
-            // int point011_z = (2 + 3) * n;
-            // int point111_x = (3 + 2 + 1) * n;
-            // int point111_y = 4 * n;
-            // int point111_z = (2 + 3) * n;
-
 
             highlightedPoints.Add(point100);
             highlightedPoints.Add(point010);
@@ -415,7 +404,7 @@ public class simplexCompute3DgizmoLogic
 
                     highlightedPoints2.Add(rotatedGridPoints[point001_x + u * stepX_x + v * stepY_x, 
                                                              point001_y + u * stepX_y + v * stepY_y, 
-                                                             point001_z + u * stepX_z + v * stepY_z]); // OK
+                                                             point001_z + u * stepX_z + v * stepY_z]);
                     
                     highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x, 
                                                              u * stepX_y + v * stepY_y, 
@@ -433,7 +422,7 @@ public class simplexCompute3DgizmoLogic
                     
                     highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x + 1, 
                                                              u * stepX_y + v * stepY_y, 
-                                                             u * stepX_z + v * stepY_z]); // OK
+                                                             u * stepX_z + v * stepY_z]);
 
                     gradients[point001_x + u * stepX_x + v * stepY_x + 1, 
                               point001_y + u * stepX_y + v * stepY_y + 1, 
@@ -447,7 +436,7 @@ public class simplexCompute3DgizmoLogic
                     
                     highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x + 1, 
                                                              u * stepX_y + v * stepY_y + 1, 
-                                                             u * stepX_z + v * stepY_z]); // OK
+                                                             u * stepX_z + v * stepY_z]);
 
                     gradients[point001_x + u * stepX_x + v * stepY_x, 
                               point001_y + u * stepX_y + v * stepY_y + 1, 
@@ -461,7 +450,35 @@ public class simplexCompute3DgizmoLogic
                     
                     highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x, 
                                                              u * stepX_y + v * stepY_y + 1, 
-                                                             u * stepX_z + v * stepY_z]); // OK
+                                                             u * stepX_z + v * stepY_z]);
+
+                    gradients[point001_x + u * stepX_x + v * stepY_x + 1, 
+                              point001_y + u * stepX_y + v * stepY_y + 1, 
+                              point001_z + u * stepX_z + v * stepY_z + 1] = gradients[u * stepX_x + v * stepY_x + 1, 
+                                                                                      u * stepX_y + v * stepY_y + 1, 
+                                                                                      u * stepX_z + v * stepY_z + 1];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point001_x + u * stepX_x + v * stepY_x + 1, 
+                                                             point001_y + u * stepX_y + v * stepY_y + 1, 
+                                                             point001_z + u * stepX_z + v * stepY_z + 1]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x + 1, 
+                                                             u * stepX_y + v * stepY_y + 1, 
+                                                             u * stepX_z + v * stepY_z + 1]);
+
+                    gradients[point001_x + u * stepX_x + v * stepY_x + 2, 
+                              point001_y + u * stepX_y + v * stepY_y + 1, 
+                              point001_z + u * stepX_z + v * stepY_z + 1] = gradients[u * stepX_x + v * stepY_x + 2, 
+                                                                                      u * stepX_y + v * stepY_y + 1, 
+                                                                                      u * stepX_z + v * stepY_z + 1];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point001_x + u * stepX_x + v * stepY_x + 2, 
+                                                             point001_y + u * stepX_y + v * stepY_y + 1, 
+                                                             point001_z + u * stepX_z + v * stepY_z + 1]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepY_x + 2, 
+                                                             u * stepX_y + v * stepY_y + 1, 
+                                                             u * stepX_z + v * stepY_z + 1]);
                 }
             }
 
@@ -563,11 +580,12 @@ public class simplexCompute3DgizmoLogic
                 }
             }
 
-            // xz plane
+            // xz plane    // TODO: mirror second layer!
             for (int u = 0; u < N / 2; u++)
             {
                 for (int v = 0; v < N / 2; v++)
                 {
+                    // first layer
                     gradients[point010_x + u * stepX_x + v * stepZ_x, 
                               point010_y + u * stepX_y + v * stepZ_y, 
                               point010_z + u * stepX_z + v * stepZ_z] = gradients[u * stepX_x + v * stepZ_x, 
@@ -651,6 +669,93 @@ public class simplexCompute3DgizmoLogic
                     highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x + 1, 
                                                              u * stepX_y + v * stepZ_y, 
                                                              u * stepX_z + v * stepZ_z + 2]);
+
+                    // second layer
+                    gradients[point010_x + u * stepX_x + v * stepZ_x, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z] = gradients[u * stepX_x + v * stepZ_x, 
+                                                                                  u * stepX_y + v * stepZ_y + 1, 
+                                                                                  u * stepX_z + v * stepZ_z];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z]);
+
+                    gradients[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z] = gradients[u * stepX_x + v * stepZ_x + 1, 
+                                                                                  u * stepX_y + v * stepZ_y + 1, 
+                                                                                  u * stepX_z + v * stepZ_z];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x + 1, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z]);
+
+                    gradients[point010_x + u * stepX_x + v * stepZ_x, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z + 1] = gradients[u * stepX_x + v * stepZ_x, 
+                                                                                      u * stepX_y + v * stepZ_y + 1, 
+                                                                                      u * stepX_z + v * stepZ_z + 1];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z + 1]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z + 1]);
+
+                    gradients[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z + 1] = gradients[u * stepX_x + v * stepZ_x + 1, 
+                                                                                      u * stepX_y + v * stepZ_y + 1, 
+                                                                                      u * stepX_z + v * stepZ_z + 1];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z + 1]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x + 1, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z + 1]);
+
+                    gradients[point010_x + u * stepX_x + v * stepZ_x, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z + 2] = gradients[u * stepX_x + v * stepZ_x, 
+                                                                                      u * stepX_y + v * stepZ_y + 1, 
+                                                                                      u * stepX_z + v * stepZ_z + 2];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z + 2]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z + 2]);
+
+                    gradients[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                              point010_y + u * stepX_y + v * stepZ_y + 1, 
+                              point010_z + u * stepX_z + v * stepZ_z + 2] = gradients[u * stepX_x + v * stepZ_x + 1, 
+                                                                                      u * stepX_y + v * stepZ_y + 1, 
+                                                                                      u * stepX_z + v * stepZ_z + 2];
+
+                    highlightedPoints2.Add(rotatedGridPoints[point010_x + u * stepX_x + v * stepZ_x + 1, 
+                                                             point010_y + u * stepX_y + v * stepZ_y + 1, 
+                                                             point010_z + u * stepX_z + v * stepZ_z + 2]);
+                    
+                    highlightedPoints2.Add(rotatedGridPoints[u * stepX_x + v * stepZ_x + 1, 
+                                                             u * stepX_y + v * stepZ_y + 1, 
+                                                             u * stepX_z + v * stepZ_z + 2]);
+
+                    // end second layer
                 }
             }
 
@@ -676,6 +781,9 @@ public class simplexCompute3DgizmoLogic
                         mirrorPoints.Add(rotatedGridPoints[X + 1, Y, Z]);
                         mirrorPoints.Add(rotatedGridPoints[X, Y + 1, Z]);
                         mirrorPoints.Add(rotatedGridPoints[X + 1, Y + 1, Z]);
+                        //mirrorPoints.Add(rotatedGridPoints[X + 1, Y + 1, Z + 1]);// TEST NEW!
+                        //mirrorPoints.Add(rotatedGridPoints[X + 2, Y + 1, Z + 1]);// TEST NEW!
+                        
                     }
 
                     if (X <= maxX + 0.01f && Z <  maxZ + 0.01f)

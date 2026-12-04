@@ -17,6 +17,7 @@ uniform int resolution;
 uniform float gridSizeX;
 uniform float gridSizeY;
 uniform float gridSizeZ;
+uniform float n;
 
 uniform float imageSize;
 
@@ -44,9 +45,9 @@ void gridPointsSimplexNoise3D(uint3 id: SV_DispatchThreadID)
     float s = (rotated.x + rotated.y + rotated.z) * F3;
     float3 skewed = rotated + s * float3(1.0, 1.0, 1.0);
 
-    int cellIndexX = (int)(skewed.x / skewedGridPoint111x);
-    int cellIndexY = (int)(skewed.y / skewedGridPoint111y);
-    int cellIndexZ = (int)(skewed.z / skewedGridPoint111z);
+    int cellIndexX = (int)floor(skewed.x); // / skewedGridPoint111x);
+    int cellIndexY = (int)floor(skewed.y); // / skewedGridPoint111y);
+    int cellIndexZ = (int)floor(skewed.z); // / skewedGridPoint111z);// ???
 
     float t = (cellIndexX + cellIndexY + cellIndexZ) * G3;
     float unskewedCellX = cellIndexX - t;
@@ -128,10 +129,10 @@ void gridPointsSimplexNoise3D(uint3 id: SV_DispatchThreadID)
     // uint gradientIndex2 = permutationTable[ii + i2 + permutationTable[jj + j2 + permutationTable// [kk + k2]]] % 12;
     // uint gradientIndex3 = permutationTable[ii + 1 + permutationTable[jj + 1 + permutationTable// [kk + 1]]] % 12;
 
-    float3 gradient0 = gradients[cellIndexZ * gridSizeX * gridSizeY + cellIndexY * gridSizeX + cellIndexX];
-    float3 gradient1 = gradients[(cellIndexZ + k1) * gridSizeX * gridSizeY + (cellIndexY + j1) * gridSizeX + cellIndexX + i1];
-    float3 gradient2 = gradients[(cellIndexZ + k2) * gridSizeX * gridSizeY + (cellIndexY + j2) * gridSizeX + cellIndexX + i2];
-    float3 gradient3 = gradients[(cellIndexZ + 1) * gridSizeX * gridSizeY + (cellIndexY + 1) * gridSizeX + cellIndexX + 1];
+    float3 gradient0 = gradients[cellIndexZ * 2*n * 2*n + cellIndexY * 2*n + cellIndexX];
+    float3 gradient1 = gradients[(cellIndexZ + k1) * 2*n * 2*n + (cellIndexY + j1) * 2*n + cellIndexX + i1];
+    float3 gradient2 = gradients[(cellIndexZ + k2) * 2*n * 2*n + (cellIndexY + j2) * 2*n + cellIndexX + i2];
+    float3 gradient3 = gradients[(cellIndexZ + 1) * 2*n * 2*n + (cellIndexY + 1) * 2*n + cellIndexX + 1];
 
  
  

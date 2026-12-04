@@ -276,6 +276,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         logic.unskew = 1f;
         logic.initConstants();
         logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out _, out _);
+        n = logic.N;
         ensureMeshSetup();
 
         kernel = gridPointsCompute3D.FindKernel("gridPointsSimplexNoise3D");
@@ -305,6 +306,13 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         {
             Debug.LogError("ERROR: skewedGridPoint111 is zero!");
         }
+        Debug.Log("skewedGridPoint111: ( " + logic.skewedGridPoints[1, 1, 1].x + ", " + 
+                                             logic.skewedGridPoints[1, 1, 1].y + ", " +  
+                                             logic.skewedGridPoints[1, 1, 1].z + " )"); 
+                                             // ERROR HERE
+        Debug.Log("gridPoint111: ( " + logic.gridPoints[1, 1, 1].x + ", " + 
+                                       logic.gridPoints[1, 1, 1].y + ", " +  
+                                       logic.gridPoints[1, 1, 1].z + " )"); // ERROR HERE
         gridPointsCompute3D.SetFloat("skewedGridPoint111x", logic.skewedGridPoints[1, 1, 1].x);
         gridPointsCompute3D.SetFloat("skewedGridPoint111y", logic.skewedGridPoints[1, 1, 1].y);
         gridPointsCompute3D.SetFloat("skewedGridPoint111z", logic.skewedGridPoints[1, 1, 1].z);
@@ -315,6 +323,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         gridPointsCompute3D.SetFloat("gridSizeX", logic.nrGridPointsX);
         gridPointsCompute3D.SetFloat("gridSizeY", logic.nrGridPointsY);
         gridPointsCompute3D.SetFloat("gridSizeZ", logic.nrGridPointsZ);
+        gridPointsCompute3D.SetFloat("n", n);
         
         
 
@@ -322,21 +331,21 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         gradientTable3Buffer.SetData(logic.gradientTable3);
         gridPointsCompute3D.SetBuffer(kernel, "gradientTable3", gradientTable3Buffer);
 
-        // grid points:  N * N * N
+        // grid points: 2*N * 2*N * 2*N
         Vector3[] flatRotatedGridPoints = flatten3Darray(logic.rotatedGridPoints);
 
         Debug.Log("n: " + n);
         Debug.Log("flatRotatedGridPoints.Length: " + flatRotatedGridPoints.Length);
 
-        gridPointsBuffer = new ComputeBuffer(n * n * n, GetStride<UnityEngine.Vector3>());
+        gridPointsBuffer = new ComputeBuffer(2*n * 2*n * 2*n, GetStride<UnityEngine.Vector3>());
         gridPointsBuffer.SetData(flatRotatedGridPoints);
         gridPointsCompute3D.SetBuffer(kernel, "gridPoints", gridPointsBuffer);
         
-        // gradients: N * N * N
+        // gradients: 2*N * 2*N * 2*N
         Vector3[] flatGradients = flatten3Darray(logic.gradients);
         Debug.Log("flatGradients.Length: " + flatGradients.Length);
 
-        gradientsBuffer = new ComputeBuffer(n * n * n, GetStride<UnityEngine.Vector3>());
+        gradientsBuffer = new ComputeBuffer(2*n * 2*n * 2*n, GetStride<UnityEngine.Vector3>());
         gradientsBuffer.SetData(flatGradients);
         gridPointsCompute3D.SetBuffer(kernel, "gradients", gradientsBuffer);
 
@@ -411,7 +420,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         File.WriteAllBytes(dirPath + "3dNoiseSlice" + ".png", bytes);
         Debug.Log("image saved");
 
-        
+        gridPointsBuffer.Release();
+        gradientsBuffer.Release();
+        gradientTable3Buffer.Release();
+        noiseBuffer.Release();
     }
 
     public static int GetStride<T>()
@@ -421,15 +433,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     private Vector3[] flatten3Darray(Vector3[,,] g)
     {
-        Vector3[] flatten = new Vector3[n * n * n];
+        Vector3[] flatten = new Vector3[2*n * 2*n * 2*n];
 
-        for (int x = 0; x < n; x++)
+        for (int x = 0; x < 2 * n; x++)
         {
-            for (int y = 0; y < n; y++)
+            for (int y = 0; y < 2 * n; y++)
             {
-                for (int z = 0; z < n; z++)
+                for (int z = 0; z < 2 * n; z++)
                 {
-                    flatten[z * n * n + y * n + x] = g[x, y, z];
+                    flatten[z * 2*n * 2*n + y * 2*n + x] = g[x, y, z];
                 }
             }
         }
