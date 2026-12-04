@@ -87,15 +87,15 @@ public class simplexCompute3DgizmoLogic
     public Vector3[,,] rotatedGridPoints;
     public Vector3[,,] gradients;
 
-    private static float F3;
-    private static float G3;
-    private static float invSqrt2;
-    private static float invSqrt3;
-    private static float invSqrt6;
+    public static float F3;
+    public static float G3;
+    public static float invSqrt2;
+    public static float invSqrt3;
+    public static float invSqrt6;
 
-    private Vector3 row1;
-    private Vector3 row2;
-    private Vector3 row3;
+    public Vector3 row1;
+    public Vector3 row2;
+    public Vector3 row3;
     
     private int lastN = -1;
     private int lastGridSize = -1;
@@ -108,7 +108,7 @@ public class simplexCompute3DgizmoLogic
 
     uint[] permutationTable;
         
-    int[] gradientTable3;
+    public int[] gradientTable3;
 
     public simplexCompute3DgizmoLogic()
     {
@@ -217,6 +217,7 @@ public class simplexCompute3DgizmoLogic
                         gridPoints[x, y, z] = p;
                         float s = (p.x + p.y + p.z) * G3;
 
+                        skewedGridPoints[x, y, z] = p;
                         unskewedGridPoints[x, y, z] = p - unskew * s * Vector3.one;
                         rotatedGridPoints[x, y, z] = rotateByR(unskewedGridPoints[x, y, z]);
 

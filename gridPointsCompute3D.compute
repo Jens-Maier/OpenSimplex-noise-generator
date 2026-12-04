@@ -1,0 +1,211 @@
+#pragma kernel gridPointsSimplexNoise3D
+
+RWStructuredBuffer<int> gradientTable3;
+
+RWStructuredBuffer<float3> gridPoints;
+
+RWStructuredBuffer<float3> gradients;
+
+RWStructuredBuffer<float> noise;
+
+// Constants
+uniform float F3;//
+uniform float G3;//
+
+uniform int resolution;
+
+uniform float gridSizeX;
+uniform float gridSizeY;
+uniform float gridSizeZ;
+
+uniform float imageSize;
+
+uniform float skewedGridPoint111x;
+uniform float skewedGridPoint111y;
+uniform float skewedGridPoint111z;
+uniform float4x4 inverseRotationMatrix;//
+
+float3 rotateByR(float3 v)
+{
+    return mul((float3x3)inverseRotationMatrix, v);
+}
+
+[numthreads(1, 1, 1)]
+void gridPointsSimplexNoise3D(uint3 id: SV_DispatchThreadID)
+{
+
+    float3 p = ((float3)id * imageSize) / (float)resolution;
+    //float3 p = imageSize * (float3)(id.x * gridSizeX, id.y * gridSizeY, id.z * gridSizeZ) / (float)resolution;
+ 
+    // un-rotate
+    float3 rotated = mul((float3x3)inverseRotationMatrix, p);
+    
+    // unskew
+    float s = (rotated.x + rotated.y + rotated.z) * F3;
+    float3 skewed = rotated + s * float3(1.0, 1.0, 1.0);
+
+    int cellIndexX = (int)(skewed.x / skewedGridPoint111x);
+    int cellIndexY = (int)(skewed.y / skewedGridPoint111y);
+    int cellIndexZ = (int)(skewed.z / skewedGridPoint111z);
+
+    float t = (cellIndexX + cellIndexY + cellIndexZ) * G3;
+    float unskewedCellX = cellIndexX - t;
+    float unskewedCellY = cellIndexY - t;
+    float unskewedCellZ = cellIndexZ - t;
+
+    float t_value_0_cell_x = rotated.x - unskewedCellX;
+    float t_value_0_cell_y = rotated.y - unskewedCellY;
+    float t_value_0_cell_z = rotated.z - unskewedCellZ;
+    
+    int i1;
+    int i2;
+    int j1;
+    int j2;
+    int k1;
+    int k2;
+
+    if (t_value_0_cell_x >= t_value_0_cell_y)
+    {
+        if (t_value_0_cell_y >= t_value_0_cell_z)
+        {
+            i1 = 1; j1 = 0; k1 = 0; 
+            i2 = 1, j2 = 1, k2 = 0; // X Y Z order
+        }
+        else
+        {
+            if (t_value_0_cell_x >= t_value_0_cell_z)
+            {
+                i1 = 1; j1 = 0; k1 = 0;
+                i2 = 1; j2 = 0; k2 = 1; // X Z Y order
+            }
+            else
+            {
+                i1 = 0; j1 = 0; k1 = 1;
+                i2 = 1; j2 = 0; k2 = 1; // Z X Y order
+            }
+        }
+    }
+    else // t_value_0_cell_x < t_value_0_cell_y
+    {
+        if (t_value_0_cell_y < t_value_0_cell_z)
+        {
+            i1 = 0; j1 = 0; k1 = 1; 
+            i2 = 0; j2 = 1; k2 = 1; // Z Y X order
+        }
+        else
+        {
+            if (t_value_0_cell_x < t_value_0_cell_z)
+            {
+                i1 = 0; j1 = 1; k1 = 0; 
+                i2 = 0; j2 = 1; k2 = 1; // Y Z X order
+            }
+            else
+            {
+                i1 = 0; j1 = 1; k1 = 0; 
+                i2 = 1; j2 = 1; k2 = 0; // Y X Z order
+            }
+        }
+    }
+
+    float t_value_1_x = t_value_0_cell_x - i1 + G3;
+    float t_value_1_y = t_value_0_cell_y - j1 + G3;
+    float t_value_1_z = t_value_0_cell_z - k1 + G3;
+
+    float t_value_2_x = t_value_0_cell_x - i2 + 2.0 * G3;
+    float t_value_2_y = t_value_0_cell_y - j2 + 2.0 * G3;
+    float t_value_2_z = t_value_0_cell_z - k2 + 2.0 * G3;
+
+    float t_value_3_x = t_value_0_cell_x - 1.0 + 3.0 * G3;
+    float t_value_3_y = t_value_0_cell_y - 1.0 + 3.0 * G3;
+    float t_value_3_z = t_value_0_cell_z - 1.0 + 3.0 * G3;
+
+    // Hash the corner coordinates to get the gradient indices.
+    //int ii = cellIndexX & 255;
+    //int jj = cellIndexY & 255;
+    //int kk = cellIndexZ & 255;
+    // uint gradientIndex0 = permutationTable[ii + permutationTable[jj + permutationTable[kk]]] % // 12;
+    // uint gradientIndex1 = permutationTable[ii + i1 + permutationTable[jj + j1 + permutationTable// [kk + k1]]] % 12;
+    // uint gradientIndex2 = permutationTable[ii + i2 + permutationTable[jj + j2 + permutationTable// [kk + k2]]] % 12;
+    // uint gradientIndex3 = permutationTable[ii + 1 + permutationTable[jj + 1 + permutationTable// [kk + 1]]] % 12;
+
+    float3 gradient0 = gradients[cellIndexZ * gridSizeX * gridSizeY + cellIndexY * gridSizeX + cellIndexX];
+    float3 gradient1 = gradients[(cellIndexZ + k1) * gridSizeX * gridSizeY + (cellIndexY + j1) * gridSizeX + cellIndexX + i1];
+    float3 gradient2 = gradients[(cellIndexZ + k2) * gridSizeX * gridSizeY + (cellIndexY + j2) * gridSizeX + cellIndexX + i2];
+    float3 gradient3 = gradients[(cellIndexZ + 1) * gridSizeX * gridSizeY + (cellIndexY + 1) * gridSizeX + cellIndexX + 1];
+
+ 
+ 
+ 
+
+    // Compute the contribution from each corner.
+
+    
+    // The square of the distance to the first corner
+    float t0 = 0.5 - t_value_0_cell_x * t_value_0_cell_x - t_value_0_cell_y * t_value_0_cell_y - t_value_0_cell_z * t_value_0_cell_z; 
+    float n0 = 0.0;
+    if (t0 < 0) 
+    {
+        n0 = 0.0; // If it's negative, there is no contribution
+    }
+    else
+    {
+        t0 *= t0; // Apply the fade function to the distance
+        //float3 a = float3(gradientTable3[gradientIndex0 * 3 + 0], gradientTable3[gradientIndex0 * 3 + 1], gradientTable3[gradientIndex0 * 3 + 2]);
+        float3 b = float3(t_value_0_cell_x, t_value_0_cell_y, t_value_0_cell_z);
+        n0 = t0 * t0 * dot(gradient0, b); // Calculate the gradient dot product
+    }
+
+    // The square of the distance to the second corner
+    float t1 = 0.5 - t_value_1_x * t_value_1_x - t_value_1_y * t_value_1_y - t_value_1_z * t_value_1_z; 
+    float n1 = 0.0;
+    if (t1 < 0)
+    {
+        n1 = 0.0;
+    }
+    else
+    {
+        t1 *= t1; // Apply fade function
+        //float3 a = float3(gradientTable3[gradientIndex1 * 3 + 0], gradientTable3[gradientIndex1 * 3 + 1], gradientTable3[gradientIndex1 * 3 + 2]);
+        float3 b = float3(t_value_1_x, t_value_1_y, t_value_1_z);
+        n1 = t1 * t1 * dot(gradient1, b); // Calculate the gradient dot product
+    }
+ 
+    // The square of the distance to the third corner
+    float t2 = 0.5 - t_value_2_x * t_value_2_x - t_value_2_y * t_value_2_y - t_value_2_z * t_value_2_z;
+    float n2 = 0.0;
+    if (t2 < 0) 
+    {
+        n2 = 0.0;
+    }
+    else
+    {
+        t2 *= t2; // Apply fade function
+        //float3 a = float3(gradientTable3[gradientIndex2 * 3 + 0], gradientTable3[gradientIndex2 * 3 + 1], gradientTable3[gradientIndex2 * 3 + 2]);
+        float3 b = float3(t_value_2_x, t_value_2_y, t_value_2_z);
+        n2 = t2 * t2 * dot(gradient2, b); // Calculate the gradient dot product
+    }
+ 
+    // The square of the distance to the fourth corner
+    float t3 = 0.5 - t_value_3_x * t_value_3_x - t_value_3_y * t_value_3_y - t_value_3_z * t_value_3_z;
+    float n3 = 0.0;
+    if (t3 < 0)
+    {
+        n3 = 0.0;
+    }
+    else
+    {
+        t3 *= t3;
+        //float3 a = float3(gradientTable3[gradientIndex3 * 3 + 0], gradientTable3[gradientIndex3 * 3 + 1], gradientTable3[gradientIndex3 * 3 + 2]);
+        float3 b = float3(t_value_3_x, t_value_3_y, t_value_3_z);
+        n3 = t3 * t3 * dot(gradient3, b);
+    }
+
+    // Combine the results from each corner.
+    noise[id.z * resolution * resolution + id.y * resolution + id.x] = (n0 + n1 + n2 + n3); 
+    
+    
+
+    //noise[id.z * resolution * resolution + id.y * resolution + id.x] = 0.0; 
+    
+    
+}

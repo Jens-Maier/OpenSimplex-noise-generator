@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
+using Unity.VectorGraphics;
 using UnityEditor;
 using UnityEngine;
+using System.IO;
+using System.Diagnostics.Contracts;
 
 //[ExecuteInEditMode]
 public class simplexCompute3DgizmoRenderer : MonoBehaviour
@@ -55,6 +58,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     [Range(1, 4)]
     public int nrRepeatingUnits;
+
+    [Min(1)]
+    public int resolution;
 
     [Header("Grid size (Read-Only)")]
     public float nrGridPointsX;
@@ -197,6 +203,18 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     
     private List<Vector3> lastMirrorPoints;
 
+    public ComputeShader gridPointsCompute3D;
+    public int kernel;
+
+    // compute buffers
+    public ComputeBuffer gridPointsBuffer;
+    public ComputeBuffer gradientsBuffer;
+    public ComputeBuffer gradientTable3Buffer;
+    public ComputeBuffer noiseBuffer;
+
+    public float[][] noiseData;
+    public Texture2D noiseTexture;
+
 
 
     private void OnEnable()
@@ -257,12 +275,165 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     {
         logic.unskew = 1f;
         logic.initConstants();
+        logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out _, out _);
         ensureMeshSetup();
+
+        kernel = gridPointsCompute3D.FindKernel("gridPointsSimplexNoise3D");
+        initComputeShader();
     }
 
     private void Update()
     {
         rebuildAndRender();
+    }
+
+    private void initComputeShader()
+    {
+        gridPointsCompute3D.SetFloat("F3", simplexCompute3DgizmoLogic.F3);
+        gridPointsCompute3D.SetFloat("G3", simplexCompute3DgizmoLogic.G3);
+
+        Matrix4x4 rotationMatrix = Matrix4x4.identity;
+        rotationMatrix.SetRow(0, new Vector4(logic.row1.x, logic.row1.y, logic.row1.z, 0f));
+        rotationMatrix.SetRow(1, new Vector4(logic.row2.x, logic.row2.y, logic.row2.z, 0f));
+        rotationMatrix.SetRow(2, new Vector4(logic.row3.x, logic.row3.y, logic.row3.z, 0f));
+
+        Matrix4x4 inverseRotationMatrix = Matrix4x4.Transpose(rotationMatrix);
+
+        gridPointsCompute3D.SetMatrix("inverseRotationMatrix", inverseRotationMatrix);
+
+        if (logic.skewedGridPoints[1, 1, 1].x == 0f)
+        {
+            Debug.LogError("ERROR: skewedGridPoint111 is zero!");
+        }
+        gridPointsCompute3D.SetFloat("skewedGridPoint111x", logic.skewedGridPoints[1, 1, 1].x);
+        gridPointsCompute3D.SetFloat("skewedGridPoint111y", logic.skewedGridPoints[1, 1, 1].y);
+        gridPointsCompute3D.SetFloat("skewedGridPoint111z", logic.skewedGridPoints[1, 1, 1].z);
+
+        gridPointsCompute3D.SetFloat("imageSize", 10f);
+        gridPointsCompute3D.SetInt("resolution", resolution);
+
+        gridPointsCompute3D.SetFloat("gridSizeX", logic.nrGridPointsX);
+        gridPointsCompute3D.SetFloat("gridSizeY", logic.nrGridPointsY);
+        gridPointsCompute3D.SetFloat("gridSizeZ", logic.nrGridPointsZ);
+        
+        
+
+        gradientTable3Buffer = new ComputeBuffer(4*3*3, GetStride<int>());
+        gradientTable3Buffer.SetData(logic.gradientTable3);
+        gridPointsCompute3D.SetBuffer(kernel, "gradientTable3", gradientTable3Buffer);
+
+        // grid points:  N * N * N
+        Vector3[] flatRotatedGridPoints = flatten3Darray(logic.rotatedGridPoints);
+
+        Debug.Log("n: " + n);
+        Debug.Log("flatRotatedGridPoints.Length: " + flatRotatedGridPoints.Length);
+
+        gridPointsBuffer = new ComputeBuffer(n * n * n, GetStride<UnityEngine.Vector3>());
+        gridPointsBuffer.SetData(flatRotatedGridPoints);
+        gridPointsCompute3D.SetBuffer(kernel, "gridPoints", gridPointsBuffer);
+        
+        // gradients: N * N * N
+        Vector3[] flatGradients = flatten3Darray(logic.gradients);
+        Debug.Log("flatGradients.Length: " + flatGradients.Length);
+
+        gradientsBuffer = new ComputeBuffer(n * n * n, GetStride<UnityEngine.Vector3>());
+        gradientsBuffer.SetData(flatGradients);
+        gridPointsCompute3D.SetBuffer(kernel, "gradients", gradientsBuffer);
+
+        if (resolution <= 0)
+        {
+            Debug.LogError("Error: invalid resolution");
+            resolution = 10;
+        }
+        Debug.Log("resolution: " + resolution);
+        noiseBuffer = new ComputeBuffer(resolution * resolution * resolution, GetStride<float>());
+
+        int octave = 0;
+        noiseData = new float[1][];
+        noiseData[octave] = new float[resolution * resolution * resolution];
+
+        noiseBuffer.SetData(noiseData[octave]);
+        gridPointsCompute3D.SetBuffer(kernel, "noise", noiseBuffer);
+
+        gridPointsCompute3D.Dispatch(kernel, resolution, resolution, resolution);
+        noiseBuffer.GetData(noiseData[octave]);
+
+
+
+        // ----
+        int z = resolution / 5;
+        Color[] colorData = new Color[resolution * resolution];
+        
+
+        
+        float minNoise = float.MaxValue;
+        float maxNoise = float.MinValue;
+
+        for (int y = 0; y < resolution; y++)
+        {
+            for (int x = 0; x < resolution; x++)
+            {
+                if (noiseData[0][y * resolution + x] > maxNoise)
+                {
+                    maxNoise = noiseData[0][y * resolution + x];
+                }
+                if (noiseData[0][y * resolution + x] < minNoise)
+                {
+                    minNoise = noiseData[0][y * resolution + x];
+                }
+            }
+        }
+        float contrast = 1f / (maxNoise - minNoise);
+        Debug.Log("maxNoise: " + maxNoise + ", minNoise: " +minNoise + ", contrast: " + contrast);
+        
+        for (int y = 0; y < resolution; y++)
+        {
+            for (int x = 0; x < resolution; x++)
+            {
+                float noiseValue = noiseData[0][z * resolution * resolution + y * resolution + x];
+                colorData[y * resolution + x] = new Color(contrast * noiseValue + 0.5f, 
+                                                          contrast * noiseValue + 0.5f, 
+                                                          contrast * noiseValue + 0.5f);
+            }
+        }
+
+        noiseTexture = new Texture2D(resolution, resolution);
+        noiseTexture.SetPixels(colorData, 0);
+        noiseTexture.Apply(false);
+
+        //export PNG image
+        byte[] bytes = noiseTexture.EncodeToPNG();
+        var dirPath = Application.dataPath + "/../Assets/SaveImages/";
+        if (!Directory.Exists(dirPath))
+        {
+            Directory.CreateDirectory(dirPath);
+        }
+        File.WriteAllBytes(dirPath + "3dNoiseSlice" + ".png", bytes);
+        Debug.Log("image saved");
+
+        
+    }
+
+    public static int GetStride<T>()
+	{
+		return System.Runtime.InteropServices.Marshal.SizeOf(typeof(T));
+	}
+
+    private Vector3[] flatten3Darray(Vector3[,,] g)
+    {
+        Vector3[] flatten = new Vector3[n * n * n];
+
+        for (int x = 0; x < n; x++)
+        {
+            for (int y = 0; y < n; y++)
+            {
+                for (int z = 0; z < n; z++)
+                {
+                    flatten[z * n * n + y * n + x] = g[x, y, z];
+                }
+            }
+        }
+        return flatten;
     }
 
     private void cleanupLegacyPoolChildren()
@@ -1025,7 +1196,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             ColorMeshBucket highlightBucket2 = getOrCreateBucket(highlightColor2, sharedMat);
             foreach (Vector3 p in logic.highlightedPoints2)
             {
-                appendIcosphereToBucket(highlightBucket2, p, pointSize * 1.8f, srcVerts, srcTris);
+                appendIcosphereToBucket(highlightBucket2, p, pointSize * 0.8f, srcVerts, srcTris);
             }
         }
 

@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using System.IO;
-using System.Diagnostics;
 
 namespace gridNamespace //                                    better 2D noise: https://gist.github.com/KdotJPG/b1270127455a94ac5d19
 {
@@ -27,7 +26,6 @@ public class grid : MonoBehaviour
 
     //[HideInInspector]
     public float[][] noiseData;
-    public float[] finalNoiseData;
 
     [HideInInspector]
     public Color[] colorData;
@@ -142,7 +140,6 @@ public class grid : MonoBehaviour
         gradientTable3 = new int[] {1,1,0, -1,1,0, 1,-1,0, -1,-1,0,
                                     1,0,1, -1,0,1, 1,0,-1, -1,0,-1,
                                     0,1,1, 0,-1,1, 0,1,-1,  0,-1,-1};
-        UnityEngine.Debug.Log("in Start(): octaves: " + octaves);
         generateNoiseTexture(octaves);
     }
     void generateNoiseTextureTiles(int octaves, int tilesX, int tilesY)
@@ -158,13 +155,6 @@ public class grid : MonoBehaviour
         for (int i = 0; i < octaves; i++)
         {
             noiseData[i] = new float[resolution * resolution];
-        }
-        finalNoiseData = new float[resolution * resolution];
-        UnityEngine.Debug.Log("in generateNoiseTexture(): resolution: " + resolution + ", octaves: " + octaves);
-        UnityEngine.Debug.Log("in generateNoiseTexture(): noiseData.Length: " + noiseData.Length);
-        for (int i = 0; i < octaves; i++)
-        {
-            UnityEngine.Debug.Log("in generateNoiseTexture(): noiseData[" + i + "].Length: " + noiseData[i].Length);
         }
 
         for (int octave = 0; octave < octaves; octave++)
@@ -265,15 +255,12 @@ public class grid : MonoBehaviour
                 }
             }
             contrast[i] = 1f / (maxNoise - minNoise);
-            UnityEngine.Debug.Log("maxNoise[" + i + "]: " + maxNoise + ", minNoise[" + i + "]: " + minNoise + ", contrast[" + i + "]: " + contrast[i]);
+            Debug.Log("maxNoise[" + i + "]: " + maxNoise + ", minNoise[" + i + "]: " + minNoise + ", contrast[" + i + "]: " + contrast[i]);
         } 
         
         colorData = new Color[resolution * resolution];
         float totalMinNoise = float.MaxValue;
         float totalMaxNoise = float.MinValue;
-        UnityEngine.Debug.Log("noiseData.Length: " + noiseData.Length);
-        UnityEngine.Debug.Log("noiseData[0].length: " + noiseData[0].Length);
-        UnityEngine.Debug.Log("resolution: " + resolution);
         for (int y = 0; y < resolution; y++)
         {
             for (int x = 0; x < resolution; x++)
@@ -293,7 +280,7 @@ public class grid : MonoBehaviour
                 {
                     totalMinNoise = noiseValue;
                 }
-                finalNoiseData[y * resolution + x] = noiseValue;
+                noiseData[0][y * resolution + x] = noiseValue;
             }
         }
         
@@ -301,7 +288,7 @@ public class grid : MonoBehaviour
         {
             for (int x = 0; x < resolution; x++)
             {
-                float noiseValue = (1f / (totalMaxNoise - totalMinNoise)) * finalNoiseData[y * resolution + x];
+                float noiseValue = (1f / (totalMaxNoise - totalMinNoise)) * noiseData[0][y * resolution + x];
                 colorData[y * resolution + x] = new Color(noiseValue + 0.5f, 
                                                           noiseValue + 0.5f, 
                                                           noiseValue + 0.5f);
@@ -320,7 +307,7 @@ public class grid : MonoBehaviour
             Directory.CreateDirectory(dirPath);
         }
         File.WriteAllBytes(dirPath + "gridCompute" + ".png", bytes);
-        UnityEngine.Debug.Log("image saved");
+        Debug.Log("image saved");
     }
 
     float sampleNoise(float point_x, float point_y)
@@ -328,7 +315,7 @@ public class grid : MonoBehaviour
         float unsquished_x = point_x; //Vector2(p.x, p.y / squishFactor);
         float unsquished_y = point_y / squishFactor;
 
-        UnityEngine.Debug.Log("squishFactor: " + squishFactor);
+        Debug.Log("squishFactor: " + squishFactor);
 
         float rotated_x = cosNegPiOverTwelve * unsquished_x - sinNegPiOverTwelve * unsquished_y;
         float rotated_y = sinNegPiOverTwelve * unsquished_x + cosNegPiOverTwelve * unsquished_y;
@@ -339,11 +326,11 @@ public class grid : MonoBehaviour
         int cellIndexX = (int)(skewed_x / skewedGridPoints[1 * gridSizeX + 1].x);
         int cellIndexY = (int)(skewed_y / skewedGridPoints[1 * gridSizeX + 1].y);
 
-        UnityEngine.Debug.Log("skewed_x: " + skewed_x + ", skewedGridPoints[1 * gridSizeX + 1].x: " + skewedGridPoints[1 * gridSizeX + 1].x + 
+        Debug.Log("skewed_x: " + skewed_x + ", skewedGridPoints[1 * gridSizeX + 1].x: " + skewedGridPoints[1 * gridSizeX + 1].x + 
                     ", skewed_y: " + skewed_y + ", skewedGridPoints[1 * gridSizeX + 1].y: " + skewedGridPoints[1 * gridSizeX + 1].y);
 
         int index = 1 * gridSizeX + 1;
-        UnityEngine.Debug.Log("gridPoints length: " + gridPoints.Length + ", cellIndexX: " + cellIndexX + ", cellIndexY: " + cellIndexY + 
+        Debug.Log("gridPoints length: " + gridPoints.Length + ", cellIndexX: " + cellIndexX + ", cellIndexY: " + cellIndexY + 
                     "skewedGridPoints length: " + skewedGridPoints.Length + "1 * gridSizeX + 1: " + index);
 
         float t_value_0_cell_x = (point_x - gridPoints[cellIndexY * gridSizeX + cellIndexX].x) / skewedGridPoints[1 * gridSizeX + 1].x;
@@ -508,7 +495,7 @@ public class grid : MonoBehaviour
             // stretch
             stretch = 1;
             // remove one row
-            UnityEngine.Debug.Log("stretch");
+            Debug.Log("stretch");
             gridSizeY = gridSizeY - 1;
             topRightIndexX = gridSizeX - 2;
             //Debug.Log("octave: " + octave + ", stretch -> topRightIndexX: " + topRightIndexX); // octave: 0, stretch -> topRightIndexX: 9
@@ -520,19 +507,19 @@ public class grid : MonoBehaviour
             {
                 for (int x = 0; x < gridSizeX; x++)
                 {
-                    gridPoints[y * gridSizeX + x] = (imageSize / (float)(Mathf.Pow(2f, (float)octave) * scale)) * (new Vector2(1f, 0f) * (float)x + new Vector2(Mathf.Cos(2f * Mathf.PI / 3f), Mathf.Sin(2f * Mathf.PI / 3f)) * (float)y);
+                    gridPoints[y * gridSizeX + x] = (imageSize / (float)(Mathf.Pow(2f, (float)octave) * scale)) * (new Vector2(1f, 0f) * (float)x + 
+                                       new Vector2(Mathf.Cos(2f * Mathf.PI / 3f), Mathf.Sin(2f * Mathf.PI / 3f)) * (float)y);
                 }
             }
-            UnityEngine.Debug.Log("octave: " + octave + ", scale: " + scale);
             float octaveScale = Mathf.Pow(2f, (float)octave) * scale;
-            UnityEngine.Debug.Log("octaveScale: " + octaveScale);
-            UnityEngine.Debug.Log("imageSize " + imageSize + ", gridPoints[1, gridSizeY - 1].y: " + gridPoints[(gridSizeY - 1) * gridSizeX + 0].y);
+            Debug.Log("Scale: " + octaveScale);
+            Debug.Log("imageSize " + imageSize + ", gridPoints[1, gridSizeY - 1].y: " + gridPoints[(gridSizeY - 1) * gridSizeX + 0].y);
             squishFactor = imageSize / gridPoints[(gridSizeY - 1) * gridSizeX + 0].y; 
-            UnityEngine.Debug.Log("squishFactor: " + squishFactor);
+            Debug.Log("squishFactor: " + squishFactor);
         }
         else
         {
-            UnityEngine.Debug.Log("squish");
+            Debug.Log("squish");
             stretch = 0;
             topRightIndexX = gridSizeX - 1;
             //Debug.Log("octave: " + octave + ", squish -> topRightIndexX: " + topRightIndexX); // octave: 1, squish -> topRightIndexX: 19 OK 
@@ -549,12 +536,11 @@ public class grid : MonoBehaviour
                 }
             }
             // squish
-            UnityEngine.Debug.Log("octave: " + octave + ", scale: " + scale);
             float octaveScale = Mathf.Pow(2f, (float)octave) * scale;
-            UnityEngine.Debug.Log("octaveScale: " + octaveScale);
-            UnityEngine.Debug.Log("imageSize: " + imageSize + ", gridPoints[0, gridSizeY - 1].y: " + gridPoints[(gridSizeY - 1) * gridSizeX + 0].y);
+            Debug.Log("Scale: " + octaveScale);
+            Debug.Log("imageSize: " + imageSize + ", gridPoints[0, gridSizeY - 1].y: " + gridPoints[(gridSizeY - 1) * gridSizeX + 0].y);
             squishFactor = imageSize / gridPoints[(gridSizeY - 1) * gridSizeX + 0].y;
-            UnityEngine.Debug.Log("squishFactor: " + squishFactor);
+            Debug.Log("squishFactor: " + squishFactor);
         }
 
         // stretch / squish grid points into frame
@@ -619,8 +605,6 @@ public class grid : MonoBehaviour
             // right inside = left outside
             gradients[(2 * y + 1) * gridSizeX + gridSizeX - topLeftIndexX + y - 1 - stretch] = gradients[(2 * y + 1) * gridSizeX + y];
         }
-
-        UnityEngine.Debug.Log("generateData(): skewedGridPoints: " + skewedGridPoints.Length);
 
         dataGenerated = true;
     }
