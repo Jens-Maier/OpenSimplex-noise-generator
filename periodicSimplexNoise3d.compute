@@ -1,0 +1,151 @@
+#pragma kernel CSMain
+
+RWTexture3D<float> _Result;
+
+int _Resolution;                // Cube voxel resolution per axis (e.g., 64, 128)
+int _Period;                    // Lattice period (multiple of 6, e.g., 6, 12, 24)
+float _DomainLength;            // Side length L of the cube [0, L]^3
+StructuredBuffer<float3> _Gradients; // 256 normalized gradient vectors
+
+int FastFloor(float x)
+{
+    int i = (int)x;
+    return (x < (float)i) ? (i - 1) : i;
+}
+
+int ModInt(int x, int m)
+{
+    int r = x % m;
+    return (r < 0) ? (r + m) : r;
+}
+
+float WrapPositive(float x, float length)
+{
+    float r = fmod(x, length);
+    return (r < 0.0f) ? (r + length) : r;
+}
+
+float WrapDelta(float delta, float period)
+{
+    float halfPeriod = 0.5f * period;
+    if (delta > halfPeriod) delta -= period;
+    else if (delta < -halfPeriod) delta += period;
+    return delta;
+}
+
+float3 HashGradient(int i, int j, int k)
+{
+    uint h = asuint(i) * 374761393u + asuint(j) * 668265263u + asuint(k) * 2147483647u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= (h >> 16);
+    return _Gradients[h & 255u];
+}
+
+// Maps skewed lattice indices (vi, vj, vk) into a canonical periodic representative
+// for period = 6 * kUnit without float round() boundary flips.
+int3 WrapSkewedLattice(int vi, int vj, int vk, int period)
+{
+    int kUnit = max(1, period / 6);
+    int twoK = 2 * kUnit;
+    int sixK = 6 * kUnit;
+
+    int dXY = ModInt(vi - vj, sixK);
+    int dXZ = ModInt(vi - vk, sixK);
+
+    int minCoord = min(vi, min(vj, vk));
+    int diagSteps = FastFloor((float)minCoord / (float)twoK);
+
+    int baseX = ModInt(vi - diagSteps * twoK, twoK);
+    int wi = baseX;
+    int wj = baseX - dXY;
+    int wk = baseX - dXZ;
+
+    return int3(wi, wj, wk);
+}
+
+float CornerContribution(float dx, float dy, float dz, int vi, int vj, int vk, float period, int intPeriod)
+{
+    float wx = WrapDelta(dx, period);
+    float wy = WrapDelta(dy, period);
+    float wz = WrapDelta(dz, period);
+
+    float t = 0.6f - wx * wx - wy * wy - wz * wz;
+    if (t <= 0.0f)
+        return 0.0f;
+
+    int3 wIdx = WrapSkewedLattice(vi, vj, vk, intPeriod);
+    t *= t;
+    float3 grad = HashGradient(wIdx.x, wIdx.y, wIdx.z);
+    return t * t * dot(grad, float3(wx, wy, wz));
+}
+
+float EvaluatePeriodicSimplex(float3 p)
+{
+    int safePeriod = max(6, _Period);
+    float pF = (float)safePeriod;
+    float scale = pF / _DomainLength;
+
+    float ux = WrapPositive(p.x, _DomainLength) * scale;
+    float uy = WrapPositive(p.y, _DomainLength) * scale;
+    float uz = WrapPositive(p.z, _DomainLength) * scale;
+
+    const float F3 = 1.0f / 3.0f;
+    const float G3 = 1.0f / 6.0f;
+
+    float s = (ux + uy + uz) * F3;
+    int i = FastFloor(ux + s);
+    int j = FastFloor(uy + s);
+    int k = FastFloor(uz + s);
+
+    float t = (float)(i + j + k) * G3;
+    float x0 = ux - ((float)i - t);
+    float y0 = uy - ((float)j - t);
+    float z0 = uz - ((float)k - t);
+
+    int i1, j1, k1;
+    int i2, j2, k2;
+
+    if (x0 >= y0)
+    {
+        if (y0 >= z0)      { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+        else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+        else               { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+    }
+    else
+    {
+        if (y0 < z0)       { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+        else if (x0 < z0)  { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+        else               { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+    }
+
+    float x1 = x0 - (float)i1 + G3;
+    float y1 = y0 - (float)j1 + G3;
+    float z1 = z0 - (float)k1 + G3;
+
+    float x2 = x0 - (float)i2 + 2.0f * G3;
+    float y2 = y0 - (float)j2 + 2.0f * G3;
+    float z2 = z0 - (float)k2 + 2.0f * G3;
+
+    float x3 = x0 - 1.0f + 3.0f * G3;
+    float y3 = y0 - 1.0f + 3.0f * G3;
+    float z3 = z0 - 1.0f + 3.0f * G3;
+
+    float n0 = CornerContribution(x0, y0, z0, i,      j,      k,      pF, safePeriod);
+    float n1 = CornerContribution(x1, y1, z1, i + i1, j + j1, k + k1, pF, safePeriod);
+    float n2 = CornerContribution(x2, y2, z2, i + i2, j + j2, k + k2, pF, safePeriod);
+    float n3 = CornerContribution(x3, y3, z3, i + 1,  j + 1,  k + 1,  pF, safePeriod);
+
+    return 32.0f * (n0 + n1 + n2 + n3);
+}
+
+[numthreads(8, 8, 8)]
+void CSMain(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Resolution || id.y >= (uint)_Resolution || id.z >= (uint)_Resolution)
+        return;
+
+    float3 uvw = ((float3)id + 0.5f) / (float)_Resolution;
+    float3 pos = uvw * _DomainLength;
+
+    _Result[id] = EvaluatePeriodicSimplex(pos);
+}
