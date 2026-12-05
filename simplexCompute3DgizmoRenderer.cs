@@ -6,6 +6,9 @@ using UnityEditor;
 using UnityEngine;
 using System.IO;
 using System.Diagnostics.Contracts;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 
 //[ExecuteInEditMode]
 public class simplexCompute3DgizmoRenderer : MonoBehaviour
@@ -86,6 +89,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public int testDir1;
     public int testDir2;
     public int testDir3;
+
+    public Vector3 testPoint;
+    public Vector3 cellVector;
+    
     
 
     public GameObject pointPrefab;
@@ -116,6 +123,11 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public Color highlightColor = Color.red;
     public Color highlightColor2 = Color.green;
     public Color mirrorColor = new Color(1f, 0.2f, 0f);
+    public Color testPointColor = Color.yellow;
+    private Color lastTestPointColor;
+    private Vector3 lastTestPoint;
+    private Vector3 lastCellVector;
+
     Color lastHighlightColor;
     Color lastHighlightColor2;
 
@@ -148,6 +160,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private readonly simplexCompute3DgizmoLogic logic = new simplexCompute3DgizmoLogic();
 
     private readonly Dictionary<Color, ColorMeshBucket> colorBuckets = new Dictionary<Color, ColorMeshBucket>();
+
+    private ColorMeshBucket testVectorCylinderBucket;
 
     //private readonly List<GameObject> pool = new List<GameObject>();
     //private readonly List<Renderer> rendererPool =new List<Renderer>();
@@ -215,6 +229,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public float[][] noiseData;
     public Texture2D noiseTexture;
 
+    public float mouseSpeed;
+    public float speed;
+
 
 
     private void OnEnable()
@@ -254,6 +271,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                 bucket.gameObject.SetActive(false);
             }
         }
+        if (testVectorCylinderBucket != null && testVectorCylinderBucket.gameObject != null)
+        {
+            testVectorCylinderBucket.gameObject.SetActive(false);
+        }
     }
 
     private void OnDestroy()
@@ -269,15 +290,38 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             }
         }
         colorBuckets.Clear();
+
+        if (testVectorCylinderBucket != null)
+        {
+            if (testVectorCylinderBucket.mesh != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(testVectorCylinderBucket.mesh);
+                else
+                    DestroyImmediate(testVectorCylinderBucket.mesh);
+            }
+
+            if (testVectorCylinderBucket.gameObject != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(testVectorCylinderBucket.gameObject);
+                else
+                    DestroyImmediate(testVectorCylinderBucket.gameObject);
+            }
+
+            testVectorCylinderBucket = null;
+        }
     }
 
     private void Start()
     {
+        UnityEngine.Cursor.lockState = CursorLockMode.Locked;
         logic.unskew = 1f;
         logic.initConstants();
         logic.updateGrid(n, gridSize, pointX, pointY, pointZ, out _, out _);
         n = logic.N;
         ensureMeshSetup();
+        logic.mirrorGradients();
 
         kernel = gridPointsCompute3D.FindKernel("gridPointsSimplexNoise3D");
         initComputeShader();
@@ -285,7 +329,119 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     private void Update()
     {
+        var keyboard = Keyboard.current;
+        var mouse = Mouse.current;
+
+        if (keyboard != null)
+        {
+            if (keyboard.wKey.isPressed)
+            {
+                testPoint += speed * new Vector3(0f, 1f, 0f) * Time.deltaTime;
+            }
+            if (keyboard.sKey.isPressed)
+            {
+                testPoint -= speed * new Vector3(0f, 1f, 0f) * Time.deltaTime;
+            }
+            if (keyboard.aKey.isPressed)
+            {
+                testPoint -= speed * new Vector3(1f, 0f, 0f) * Time.deltaTime;
+            }
+            if (keyboard.dKey.isPressed)
+            {
+                testPoint += speed * new Vector3(1f, 0f, 0f) * Time.deltaTime;
+            }
+            if (keyboard.qKey.isPressed)
+            {
+                testPoint -= speed * new Vector3(0f, 0f, 1f) * Time.deltaTime;
+            }
+            if (keyboard.eKey.isPressed)
+            {
+                testPoint += speed * new Vector3(0f, 0f, 1f) * Time.deltaTime;
+            }
+            if (keyboard.cKey.isPressed)
+            {
+                testPoint = new Vector3(0f, 0f, 0f);
+            }
+        }
+
+        Matrix4x4 rotationMatrix = Matrix4x4.identity;
+        rotationMatrix.SetRow(0, new Vector4(logic.row1.x, logic.row1.y, logic.row1.z, 0f));
+        rotationMatrix.SetRow(1, new Vector4(logic.row2.x, logic.row2.y, logic.row2.z, 0f));
+        rotationMatrix.SetRow(2, new Vector4(logic.row3.x, logic.row3.y, logic.row3.z, 0f));
+
+        Matrix4x4 inverseRotationMatrix = Matrix4x4.Transpose(rotationMatrix);
+
+        // 1. Un-rotate world testPoint into unskewed simplex space
+        Vector3 unskewedPoint = inverseRotationMatrix * testPoint;
+
+        // 2. Skew into integer hypercube/simplex-cell coordinates
+        float s = (unskewedPoint.x + unskewedPoint.y + unskewedPoint.z) * simplexCompute3DgizmoLogic.F3;
+
+        Vector3 skewedTestPoint = unskewedPoint + s * new Vector3(1f, 1f, 1f);
+
+        // 3. Floor to get the cell's integer origin in skewed space
+        Vector3 skewedCellVector = new Vector3(MathF.Floor(skewedTestPoint.x), 
+                                               MathF.Floor(skewedTestPoint.y), 
+                                               MathF.Floor(skewedTestPoint.z));
+
+        // 4. Unskew the integer cell origin and re-apply rotation
+        float t = (skewedCellVector.x + skewedCellVector.y + skewedCellVector.z) * simplexCompute3DgizmoLogic.G3;
+
+        Vector3 unskewedCellOrigin = skewedCellVector - t * Vector3.one;
+
+        cellVector = rotationMatrix * unskewedCellOrigin;
+
+        
+
+
+        // float3 rotated = mul((float3x3)inverseRotationMatrix, p);
+
+
+        /* float3 p = ((float3)id * imageSize) / (float)resolution;
+    //float3 p = imageSize * (float3)(id.x * gridSizeX, id.y * gridSizeY, id.z * gridSizeZ) / (float)resolution;
+ 
+    // un-rotate
+    float3 rotated = mul((float3x3)inverseRotationMatrix, p);
+    
+    // unskew
+    float s = (rotated.x + rotated.y + rotated.z) * F3;
+    float3 skewed = rotated + s * float3(1.0, 1.0, 1.0);
+
+    int cellIndexX = (int)floor(skewed.x);
+    int cellIndexY = (int)floor(skewed.y);
+    int cellIndexZ = (int)floor(skewed.z);*/
+
+        if (mouse != null)
+        {
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+            testPoint += mouseSpeed * new Vector3(mouseDelta.x, 0f, mouseDelta.y) * Time.deltaTime;
+        }
+
+        if (float.IsNaN(testPoint.x) == true || float.IsNaN(testPoint.y) == true || float.IsNaN(testPoint.z) == true)
+        {
+            testPoint = new Vector3(0f, 0f, 0f);
+        }
+
+        if (testPoint != lastTestPoint || testPointColor != lastTestPointColor)
+        {
+            lastTestPoint = testPoint;
+            lastTestPointColor = testPointColor;
+            rebuildColoredMarkerMeshes();
+            rebuildTestVectorCylinderMesh();
+        }
+
+        if (cellVector != lastCellVector || testPointColor != lastTestPointColor)
+        {
+            lastCellVector = cellVector;
+            rebuildColoredMarkerMeshes();
+            rebuildTestVectorCylinderMesh();
+        }
+
+
+
         rebuildAndRender();
+
+
     }
 
     private void initComputeShader()
@@ -323,7 +479,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         gridPointsCompute3D.SetFloat("gridSizeX", logic.nrGridPointsX);
         gridPointsCompute3D.SetFloat("gridSizeY", logic.nrGridPointsY);
         gridPointsCompute3D.SetFloat("gridSizeZ", logic.nrGridPointsZ);
-        gridPointsCompute3D.SetFloat("n", n);
+        gridPointsCompute3D.SetInt("n", n);
         
         
 
@@ -1162,6 +1318,116 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         bucket.markerCount++;
     }
 
+    private void appendCylinderToBucket(
+    ColorMeshBucket bucket,
+    Vector3 a,
+    Vector3 b,
+    float radius,
+    int sides)
+{
+    Vector3 delta = b - a;
+    float length = delta.magnitude;
+    if (length < 1e-5f) return;
+
+    Vector3 dir = delta / length;
+    Quaternion rot = Quaternion.FromToRotation(Vector3.up, dir);
+
+    int ringSides = Mathf.Max(3, sides);
+    int baseVertexCount = bucket.vertices.Count;
+
+    for (int ring = 0; ring < 2; ring++)
+    {
+        Vector3 center = ring == 0 ? a : b;
+        for (int i = 0; i < ringSides; i++)
+        {
+            float angle = (i / (float)ringSides) * Mathf.PI * 2f;
+            Vector3 localOffset = new Vector3(
+                Mathf.Cos(angle) * radius,
+                0f,
+                Mathf.Sin(angle) * radius
+            );
+            bucket.vertices.Add(center + rot * localOffset);
+        }
+    }
+
+    for (int i = 0; i < ringSides; i++)
+    {
+        int next = (i + 1) % ringSides;
+
+        int b0 = baseVertexCount + i;
+        int b1 = baseVertexCount + next;
+        int t0 = baseVertexCount + ringSides + i;
+        int t1 = baseVertexCount + ringSides + next;
+
+        bucket.triangles.Add(b0);
+        bucket.triangles.Add(t0);
+        bucket.triangles.Add(t1);
+
+        bucket.triangles.Add(b0);
+        bucket.triangles.Add(t1);
+        bucket.triangles.Add(b1);
+    }
+
+    bucket.markerCount++;
+}
+
+private void rebuildTestVectorCylinderMesh()
+{
+    ensureMeshSetup();
+    Material sharedMat = GetColoredPointsMaterial();
+
+    if (testVectorCylinderBucket == null ||
+        testVectorCylinderBucket.gameObject == null ||
+        !testVectorCylinderBucket.gameObject.name.EndsWith(ColorUtility.ToHtmlStringRGBA(testPointColor)))
+    {
+        if (testVectorCylinderBucket != null && testVectorCylinderBucket.gameObject != null)
+        {
+            if (Application.isPlaying)
+                Destroy(testVectorCylinderBucket.gameObject);
+            else
+                DestroyImmediate(testVectorCylinderBucket.gameObject);
+        }
+        testVectorCylinderBucket = new ColorMeshBucket(
+            transform,
+            testPointColor,
+            sharedMat,
+            baseColorId,
+            colorId
+        );
+    }
+    else if (sharedMat != null && testVectorCylinderBucket.meshRenderer.sharedMaterial != sharedMat)
+    {
+        testVectorCylinderBucket.meshRenderer.sharedMaterial = sharedMat;
+    }
+
+    testVectorCylinderBucket.vertices.Clear();
+    testVectorCylinderBucket.triangles.Clear();
+    testVectorCylinderBucket.markerCount = 0;
+
+    float cylinderRadius = edgeRadius > 0f ? edgeRadius : 0.015f;
+    int sides = Mathf.Max(3, edgeSides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector, testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[1, 0, 0], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[0, 1, 0], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[0, 0, 1], testPoint, cylinderRadius, sides);
+    
+
+    bool hasCylinder = testVectorCylinderBucket.markerCount > 0;
+    if (testVectorCylinderBucket.gameObject.activeSelf != hasCylinder)
+    {
+        testVectorCylinderBucket.gameObject.SetActive(hasCylinder);
+    }
+
+    testVectorCylinderBucket.mesh.Clear();
+    if (hasCylinder)
+    {
+        testVectorCylinderBucket.mesh.SetVertices(testVectorCylinderBucket.vertices);
+        testVectorCylinderBucket.mesh.SetTriangles(testVectorCylinderBucket.triangles, 0, true);
+        testVectorCylinderBucket.mesh.RecalculateNormals();
+        testVectorCylinderBucket.mesh.RecalculateBounds();
+    }
+}
+
     private void rebuildColoredMarkerMeshes()
     {
         ensureMeshSetup();
@@ -1221,6 +1487,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             }
         }
 
+        ColorMeshBucket testPointBucket = getOrCreateBucket(testPointColor, sharedMat);
+        appendIcosphereToBucket(testPointBucket, testPoint, pointSize * 1.5f, srcVerts, srcTris);
+        //appendIcosphereToBucket(testPointBucket, cellVector, pointSize * 1.5f, srcVerts, srcTris);
+
         foreach (ColorMeshBucket bucket in colorBuckets.Values)
         {
             if (bucket == null || bucket.mesh == null) continue;
@@ -1240,6 +1510,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                 bucket.mesh.RecalculateBounds();
             }
         }
+
+        
     }
 
     /*

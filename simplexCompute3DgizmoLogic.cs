@@ -209,11 +209,11 @@ public class simplexCompute3DgizmoLogic
             rotatedGridPoints = new Vector3[size, size, size];
             gradients = new Vector3[size, size, size];
 
-            for (int x = 0; x < N; x++)
+            for (int x = 0; x <  N; x++)
             {
-                for (int y = 0; y < N; y++)
+                for (int y = 0; y <  N; y++)
                 {
-                    for (int z = 0; z < N; z++)
+                    for (int z = 0; z < N; z++) 
                     {
                         Vector3 p = new Vector3(x, y, z);
                         gridPoints[x, y, z] = p;
