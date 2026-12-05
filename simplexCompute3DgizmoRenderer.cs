@@ -9,6 +9,7 @@ using System.Diagnostics.Contracts;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
+using System.IO.Compression;
 
 
 
@@ -105,7 +106,17 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public int testDir3;
 
     public Vector3 testPoint;
-    public Vector3 cellVector;
+    public Vector3 testPointCellVector;
+    public Vector3 testPoint1;
+    public Vector3 testPoint2;
+    public Vector3 testPoint3;
+    public Vector3 testPointGradient;
+    public Vector3 testPointGradient1;
+    public Vector3 testPointGradient2;
+    public Vector3 testPointGradient3;
+    
+    
+    
     
     
 
@@ -421,9 +432,121 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         // 4. Unskew the integer cell origin and re-apply rotation
         float t = (skewedCellVector.x + skewedCellVector.y + skewedCellVector.z) * simplexCompute3DgizmoLogic.G3;
 
-        Vector3 unskewedCellOrigin = skewedCellVector - t * Vector3.one;
+        Vector3 unskewedCellOrigin = skewedCellVector - t * new Vector3(1f, 1f, 1f);
 
-        cellVector = rotationMatrix * unskewedCellOrigin;
+        testPointCellVector = rotationMatrix * unskewedCellOrigin; // OK
+
+        int testPointCellIndexX = (int)skewedCellVector.x;
+        int testPointCellIndexY = (int)skewedCellVector.y;
+        int testPointCellIndexZ = (int)skewedCellVector.z;
+        
+        testPointGradient = logic.gradients[testPointCellIndexX, testPointCellIndexY, testPointCellIndexZ];
+        
+        Vector3 t_value_0_cell = testPoint - testPointCellVector;
+
+        Vector3 xyPlaneNormal = Vector3.Cross(logic.rotatedGridPoints[0, 0, 1], logic.rotatedGridPoints[1, 1, 0]);
+        Vector3 yzPlaneNormal = Vector3.Cross(logic.rotatedGridPoints[1, 0, 0], logic.rotatedGridPoints[0, 1, 1]);
+        Vector3 xzPlaneNormal = Vector3.Cross(logic.rotatedGridPoints[1, 0, 1], logic.rotatedGridPoints[0, 1, 0]);
+        
+        int i1; int j1; int k1;
+        int i2; int j2; int k2;
+
+        if (Vector3.Dot(t_value_0_cell, xyPlaneNormal) < 0f) // x > y  // < test!  // TODO..........................
+        {
+            if (Vector3.Dot(t_value_0_cell, yzPlaneNormal) < 0f) // y > z // < test
+            {
+                // X Y Z order
+                i1=1; j1=0; k1=0; 
+                i2=1; j2=1; k2=0;
+            }
+            else
+            {
+                if (Vector3.Dot(t_value_0_cell, xzPlaneNormal) < 0f) // x > z // < test
+                {
+                    // X Z Y order
+                    i1=1; j1=0; k1=0; 
+                    i2=1; j2=0; k2=1;
+                }
+                else
+                {
+                    // Z X Y order
+                    i1=0; j1=0; k1=1; 
+                    i2=1; j2=0; k2=1;
+                }
+            }
+        }
+        else
+        {
+            if (Vector3.Dot(t_value_0_cell, yzPlaneNormal) <= 0f) // y < z
+            {
+                // Z Y X order
+                i1=0; j1=0; k1=1; 
+                i2=0; j2=1; k2=1;
+            }
+            else
+            {
+                if (Vector3.Dot(t_value_0_cell, xzPlaneNormal) <= 0f) // x < z
+                {
+                    // Y Z X order
+                    i1=0; j1=1; k1=0; 
+                    i2=0; j2=1; k2=1;
+                }
+                else
+                {
+                    // Y X Z order
+                    i1=0; j1=1; k1=0; 
+                    i2=1; j2=1; k2=0;
+                }
+            }
+        }
+
+        testPoint1 = logic.rotatedGridPoints[testPointCellIndexX + i1, testPointCellIndexY + j1, testPointCellIndexZ + k1];
+        testPoint2 = logic.rotatedGridPoints[testPointCellIndexX + i2, testPointCellIndexY + j2, testPointCellIndexZ + k2];
+        testPoint3 = logic.rotatedGridPoints[testPointCellIndexX + 1, testPointCellIndexY + 1, testPointCellIndexZ + 1];
+
+        testPointGradient1 = logic.gradients[testPointCellIndexX + i1, testPointCellIndexY + j1, testPointCellIndexZ + k1];
+        testPointGradient2 = logic.gradients[testPointCellIndexX + i2, testPointCellIndexY + j2, testPointCellIndexZ + k2];
+        testPointGradient3 = logic.gradients[testPointCellIndexX + 1, testPointCellIndexY + 1, testPointCellIndexZ + 1];
+
+
+
+
+        // if (t_value_0_cell.x >= t_value_0_cell.y  ...) // TODO: (2D: if (t_value_0_cell_x * squishFactor * sqrt3 > t_value_0_cell_y)
+        // {
+        //     if (t_value_0_cell.y >= t_value_0_cell.z)
+        //     {
+        //         // X Y Z order
+        //     }
+        //     else
+        //     {
+        //         if (t_value_0_cell.x >= t_value_0_cell.z)
+        //         {
+        //             // X Z Y order
+        //         }
+        //         else
+        //         {
+        //             // Z X Y order
+        //         }
+        //     }
+        // }
+        // else // x < y
+        // {
+        //     if (t_value_0_cell.y < t_value_0_cell.z)
+        //     {
+        //         // Z Y X order
+        //     }
+        //     else
+        //     {
+        //         if (t_value_0_cell.x < t_value_0_cell.z)
+        //         {
+        //             // Y Z X order
+        //         }
+        //         else
+        //         {
+        //             // Y X Z order
+        //         }
+        //     }
+        // }
 
         
 
@@ -464,9 +587,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             rebuildTestVectorCylinderMesh();
         }
 
-        if (cellVector != lastCellVector || testPointColor != lastTestPointColor)
+        if (testPointCellVector != lastCellVector || testPointColor != lastTestPointColor)
         {
-            lastCellVector = cellVector;
+            lastCellVector = testPointCellVector;
             rebuildColoredMarkerMeshes();
             rebuildTestVectorCylinderMesh();
         }
@@ -1596,10 +1719,15 @@ private void rebuildTestVectorCylinderMesh()
 
     float cylinderRadius = edgeRadius > 0f ? edgeRadius : 0.015f;
     int sides = Mathf.Max(3, edgeSides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector, testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[1, 0, 0], testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[0, 1, 0], testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[0, 0, 1], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, testPointCellVector, testPoint, cylinderRadius, sides);
+    //appendCylinderToBucket(testVectorCylinderBucket, testPointCellVector + logic.rotatedGridPoints[1, 0, 0], testPoint, cylinderRadius, sides);
+    //appendCylinderToBucket(testVectorCylinderBucket, testPointCellVector + logic.rotatedGridPoints[0, 1, 0], testPoint, cylinderRadius, sides);
+    //appendCylinderToBucket(testVectorCylinderBucket, testPointCellVector + logic.rotatedGridPoints[0, 0, 1], testPoint, cylinderRadius, sides);
+
+    appendCylinderToBucket(testVectorCylinderBucket, testPoint1, testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, testPoint2, testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, testPoint3, testPoint, cylinderRadius, sides);
+    
     
 
     bool hasCylinder = testVectorCylinderBucket.markerCount > 0;
