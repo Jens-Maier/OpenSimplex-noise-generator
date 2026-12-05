@@ -10,6 +10,20 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 
+
+
+
+// TODO: add edge cylinders
+//
+// TODO: cutoff points outside cube (rough cut: maxXdisplay, maxYdisplay, maxZdisplay)
+// 
+// TODO: -> highlight grid points of current cell !!!
+
+
+
+
+
+
 //[ExecuteInEditMode]
 public class simplexCompute3DgizmoRenderer : MonoBehaviour
 {
@@ -134,10 +148,13 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     [Header("All-Points Gray Icosphere")]
     public bool drawAllPoints;
+    public bool drawGridLines;
     public bool drawAllGradients;
     public float allPointsIcosphereSize = 0.06f;
     public Color allPointsIcosphereColor = new Color(0.55f, 0.55f, 0.55f, 1f);
     public Material allPointsMaterial;
+    [Range(1, 20)]
+    public int maxPointDisplayIndex;
     
 
     [Header("Edge Mesh")]
@@ -154,7 +171,10 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     public int gradientEdgeSides = 3;
     public Material gradientEdgeMaterial;
     [Range(1, 20)]
-    public int maxGradientIndex;
+    public float maxGradientDisplayIndex;
+
+    [Header("Grid Line Mesh")]
+    public Material gridLineMaterial;
 
 
     private readonly simplexCompute3DgizmoLogic logic = new simplexCompute3DgizmoLogic();
@@ -172,13 +192,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private int activeCount;
 
     private bool lastDrawAllPoints;
+    private bool lastDrawGridLines;
     private bool lastDrawAllGradients;
     private float lastEdgeRadius = -1f;
     private int lastEdgeSides = -1;
 
     private float lastGradientEdgeRadius = -1f;
     private int lastGradientEdgeSides = -1;
-    private int lastMaxGradientIndex = 0;
+    private float lastMaxGradientIndex = 0f;
+    private int lastMaxPointDisplayIndex;
     private int lastNrRepeatingUnits = 0;
 
     private static readonly int baseColorId = Shader.PropertyToID("_BaseColor");
@@ -188,6 +210,7 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private Mesh edgeMesh;
     private MeshFilter edgeMeshFilter;
     private MeshRenderer edgeMeshRenderer;
+    private Transform edgeChild;
     private readonly List<Vector3> edgeVertices = new List<Vector3>();
     private readonly List<int> edgeTriangles = new List<int>();
 
@@ -199,6 +222,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     private readonly List<Vector3> gradientVertices = new List<Vector3>();
     private readonly List<int> gradientTriangles = new List<int>();
     
+    
+    // grid line mesh
+    private Mesh gridLineMesh;
+    private MeshFilter gridLineMeshFilter;
+    private MeshRenderer gridLineMeshRenderer;
+    private Transform gridLineChild;
+    private readonly List<Vector3> gridLineVertices = new List<Vector3>();
+    private readonly List<int> gridLineTriangles = new List<int>();
+
 
 
     // all points gray icosphere mesh data
@@ -231,6 +263,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     public float mouseSpeed;
     public float speed;
+
+   
 
 
 
@@ -411,11 +445,11 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
     int cellIndexY = (int)floor(skewed.y);
     int cellIndexZ = (int)floor(skewed.z);*/
 
-        if (mouse != null)
-        {
-            Vector2 mouseDelta = mouse.delta.ReadValue();
-            testPoint += mouseSpeed * new Vector3(mouseDelta.x, 0f, mouseDelta.y) * Time.deltaTime;
-        }
+        //if (mouse != null)
+        //{
+        //    Vector2 mouseDelta = mouse.delta.ReadValue();
+        //    testPoint += mouseSpeed * new Vector3(mouseDelta.x, 0f, mouseDelta.y) * Time.deltaTime;
+        //}
 
         if (float.IsNaN(testPoint.x) == true || float.IsNaN(testPoint.y) == true || float.IsNaN(testPoint.z) == true)
         {
@@ -682,15 +716,34 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
     private void ensureMeshSetup()
     {
+        
+
+        
+
+        
+
+        
+
+
+        // edge mesh
+        if (edgeChild == null)
+        {
+            edgeChild = transform.Find("_EdgeCylinders");
+            if (edgeChild == null)
+            {
+                GameObject go = new GameObject("_EdgeCylinders");
+                go.transform.SetParent(transform, false);
+                edgeChild = go.transform;
+            }
+        }        
         if (edgeMeshFilter == null)
         {
-            edgeMeshFilter = GetComponent<MeshFilter>();
+            edgeMeshFilter = edgeChild.GetComponent<MeshFilter>();
             if (edgeMeshFilter == null)
             {
-                edgeMeshFilter = gameObject.AddComponent<MeshFilter>();
+                edgeMeshFilter = edgeChild.gameObject.AddComponent<MeshFilter>();
             }
         }
-
         if (edgeMeshRenderer == null)
         {
             edgeMeshRenderer = GetComponent<MeshRenderer>();
@@ -699,7 +752,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                 edgeMeshRenderer = gameObject.AddComponent<MeshRenderer>();
             }
         }
-
         if (edgeMaterial != null)
         {
             edgeMeshRenderer.sharedMaterial = edgeMaterial;
@@ -708,7 +760,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         {
             edgeMeshRenderer.sharedMaterial = GetFallbackMaterial();
         }
-
         if (edgeMesh == null)
         {
             edgeMesh = new Mesh
@@ -733,13 +784,12 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         }
         if (gradientMeshFilter == null)
         {
-            gradientMeshFilter = GetComponent<MeshFilter>();
+            gradientMeshFilter = gradientChild.GetComponent<MeshFilter>();
             if (gradientMeshFilter == null)
             {
                 gradientMeshFilter = gradientChild.gameObject.AddComponent<MeshFilter>();
             }
         }
-
         if (gradientMeshRenderer == null)
         {
             gradientMeshRenderer = gradientChild.GetComponent<MeshRenderer>();
@@ -748,7 +798,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                 gradientMeshRenderer = gradientChild.gameObject.AddComponent<MeshRenderer>();
             }
         }
-
         if (gradientEdgeMaterial != null)
         {
             gradientMeshRenderer.sharedMaterial = gradientEdgeMaterial;
@@ -757,7 +806,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         {
             gradientMeshRenderer.sharedMaterial = GetFallbackMaterial();
         }
-
         if (gradientMesh == null)
         {
             gradientMesh = new Mesh
@@ -769,7 +817,52 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         }
         gradientMeshFilter.sharedMesh = gradientMesh;
 
-        
+        // grid line mesh
+        if (gridLineChild == null)
+        {
+            gridLineChild = transform.Find("_GridLineCylinders");
+            if (gridLineChild == null)
+            {
+                GameObject go = new GameObject("_GridLineCylinders");
+                go.transform.SetParent(transform, false);
+                gridLineChild = go.transform;
+            }
+        }
+        if (gridLineMeshFilter == null)
+        {
+            gridLineMeshFilter = gridLineChild.GetComponent<MeshFilter>();
+            if (gridLineMeshFilter == null)
+            {
+                gridLineMeshFilter = gridLineChild.gameObject.AddComponent<MeshFilter>();
+            }
+        }
+        if (gridLineMeshRenderer == null)
+        {
+            gridLineMeshRenderer = gridLineChild.GetComponent<MeshRenderer>();
+            if (gridLineMeshRenderer == null)
+            {
+                gridLineMeshRenderer = gridLineChild.gameObject.AddComponent<MeshRenderer>();
+            }
+        }
+        if (gridLineMaterial != null)
+        {
+            gridLineMeshRenderer.sharedMaterial = gradientEdgeMaterial;
+        }
+        else if (gridLineMeshRenderer.sharedMaterial == null)
+        {
+            gridLineMeshRenderer.sharedMaterial = GetFallbackMaterial();
+        }
+        if (gridLineMesh == null)
+        {
+            gridLineMesh = new Mesh
+            {
+                name = "gridLineMesh",
+                indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
+            };
+            gridLineMesh.MarkDynamic();
+        }
+        gridLineMeshFilter.sharedMesh = gridLineMesh;
+       
 
         Transform allPointsChild = transform.Find("_AllPointsIcospheres");
         if (allPointsChild == null)
@@ -778,7 +871,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             go.transform.SetParent(transform, false);
             allPointsChild = go.transform;
         }
-
         if (allPointsMeshFilter == null)
         {
             allPointsMeshFilter = allPointsChild.GetComponent<MeshFilter>();
@@ -787,7 +879,6 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
                 allPointsMeshFilter = allPointsChild.gameObject.AddComponent<MeshFilter>();
             }
         }
-
         if (allPointsMeshRenderer == null)
         {
             allPointsMeshRenderer = allPointsChild.GetComponent<MeshRenderer>();
@@ -1027,9 +1118,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
 
         bool edgeStyleChanged = !Mathf.Approximately(edgeRadius, lastEdgeRadius) || edgeSides != lastEdgeSides;
         
-        bool gradientEdgeStyleChanged = !Mathf.Approximately(gradientEdgeRadius, lastGradientEdgeRadius) || gradientEdgeSides != lastGradientEdgeSides || maxGradientIndex != lastMaxGradientIndex;
+        bool gradientEdgeStyleChanged = !Mathf.Approximately(gradientEdgeRadius, lastGradientEdgeRadius) || gradientEdgeSides != lastGradientEdgeSides || maxGradientDisplayIndex != lastMaxGradientIndex || maxPointDisplayIndex != lastMaxPointDisplayIndex;
 
-        bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints || drawAllGradients != lastDrawAllGradients;
+        bool allPointsToggleChanged = drawAllPoints != lastDrawAllPoints || drawAllGradients != lastDrawAllGradients || drawGridLines != lastDrawGridLines;
 
         bool markersChanged =
             gridChanged ||
@@ -1046,7 +1137,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             maxZAndRowColor != lastMaxZAndRowColor ||
             highlightColor != lastHighlightColor || 
             highlightColor2 != lastHighlightColor2 ||
-            maxGradientIndex != lastMaxGradientIndex ||
+            maxGradientDisplayIndex != lastMaxGradientIndex ||
+            maxPointDisplayIndex != lastMaxPointDisplayIndex ||
             gradientEdgeSides != lastGradientEdgeSides || 
             gradientEdgeRadius != lastGradientEdgeRadius || 
             nrRepeatingUnits != lastNrRepeatingUnits;
@@ -1072,7 +1164,8 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             lastMaxZAndRowColor = maxZAndRowColor;
             lastHighlightColor = highlightColor;
             lastHighlightColor2 = highlightColor2;
-            lastMaxGradientIndex = maxGradientIndex;
+            lastMaxGradientIndex = maxGradientDisplayIndex;
+            lastMaxPointDisplayIndex = maxPointDisplayIndex;
             lastGradientEdgeSides = gradientEdgeSides;
             lastGradientEdgeRadius = gradientEdgeRadius;
             lastNrRepeatingUnits = nrRepeatingUnits;
@@ -1083,13 +1176,15 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             rebuildEdgeMesh();
             rebuildGradientMesh();
             rebuildAllPointsIcosphereMesh();
+            rebuildGridLineMesh();
             lastEdgeRadius = edgeRadius;
             lastEdgeSides = edgeSides;
             lastGradientEdgeRadius = gradientEdgeRadius;
-            lastMaxGradientIndex = maxGradientIndex;
+            lastMaxGradientIndex = maxGradientDisplayIndex;
             lastGradientEdgeSides = gradientEdgeSides;
             lastDrawAllPoints = drawAllPoints;
             lastDrawAllGradients = drawAllGradients;
+            lastDrawGridLines = drawGridLines;
         }
     }
 
@@ -1132,6 +1227,48 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             edgeTriangles.Add(b0);
             edgeTriangles.Add(t1);
             edgeTriangles.Add(b1);
+        }
+    }
+
+    private void addGridEdgeCylinder(Vector3 a, Vector3 b)
+    {
+        Vector3 delta = b - a;
+        float length = delta.magnitude;
+        if (length < 1e-5f) return;
+        
+        Vector3 dir = delta / length;
+        Quaternion rot = Quaternion.FromToRotation(Vector3.up, dir);
+
+        int sides = Mathf.Max(3, edgeSides);
+        int baseVertexCount = gridLineVertices.Count;
+
+        for (int ring = 0; ring < 2; ring++)
+        {
+            Vector3 center = ring == 0 ? a : b;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = (i / (float)sides) * Mathf.PI * 2f;
+                Vector3 localOffset = new Vector3(Mathf.Cos(angle) * edgeRadius, 0f, Mathf.Sin(angle) * edgeRadius);
+                gridLineVertices.Add(center + rot * localOffset);
+            }
+        }
+
+        for (int i = 0; i < sides; i++)
+        {
+            int next = (i + 1) % sides;
+
+            int b0 = baseVertexCount + i;
+            int b1 = baseVertexCount + next;
+            int t0 = baseVertexCount + sides + i;
+            int t1 = baseVertexCount + sides + next;
+
+            gridLineTriangles.Add(b0);
+            gridLineTriangles.Add(t0);
+            gridLineTriangles.Add(t1);
+
+            gridLineTriangles.Add(b0);
+            gridLineTriangles.Add(t1);
+            gridLineTriangles.Add(b1);
         }
     }
 
@@ -1203,15 +1340,16 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         ensureMeshSetup();
         gradientVertices.Clear();
         gradientTriangles.Clear();
+        
 
         Vector3[,,] rotatedGridPoints = logic.rotatedGridPoints;
         Vector3[,,] gradients = logic.gradients;
         if (rotatedGridPoints != null && gradients != null && drawAllGradients)
         {
             int bound = 2 * logic.N;
-            if (bound > maxGradientIndex)
+            if (bound > (int)maxGradientDisplayIndex)
             {
-                bound = maxGradientIndex;
+                bound = (int)maxGradientDisplayIndex;
             }
             for (int x = 0; x < bound; x++)
             {
@@ -1233,6 +1371,58 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
         gradientMesh.RecalculateBounds();
     }
 
+    private void rebuildGridLineMesh()
+    {
+        ensureMeshSetup();
+        allPointsVertices.Clear();
+        allPointsTriangles.Clear();
+
+        gridLineVertices.Clear();
+        gridLineTriangles.Clear();
+
+        Vector3[,,] rotatedGridPoints = logic.rotatedGridPoints;
+        if (rotatedGridPoints != null && unitIcosphereMesh != null && drawAllPoints)
+        {
+            int bound = 2 * logic.N;
+            if (bound > maxGradientDisplayIndex)
+            {
+                bound = (int)maxGradientDisplayIndex;
+            }
+            for (int x = 0; x < bound; x++)
+            {
+                for (int y = 0; y < bound; y++)
+                {
+                    for (int z = 0; z < bound; z++)
+                    {
+                        Vector3 a = rotatedGridPoints[x, y, z];
+                        if (x < bound - 1)
+                        {
+                            Vector3 b = rotatedGridPoints[x + 1, y, z];
+                            addGridEdgeCylinder(a, b);
+                        }
+                        if (y < bound - 1)
+                        {
+                            Vector3 b = rotatedGridPoints[x, y + 1, z];
+                            addGridEdgeCylinder(a, b);
+                        }
+                        if (z < bound - 1)
+                        {
+                            Vector3 b = rotatedGridPoints[x, y, z + 1];
+                            addGridEdgeCylinder(a, b);
+                        }
+                    }
+                }
+            }
+        }
+
+        gridLineMesh.Clear();
+        gridLineMesh.SetVertices(gridLineVertices);
+        gridLineMesh.SetTriangles(gridLineTriangles, 0, true);
+        gridLineMesh.RecalculateNormals();
+        gridLineMesh.RecalculateBounds();
+
+    }
+
     private void rebuildAllPointsIcosphereMesh()
     {
         ensureMeshSetup();
@@ -1248,9 +1438,9 @@ public class simplexCompute3DgizmoRenderer : MonoBehaviour
             float radius = allPointsIcosphereSize * 0.5f;
 
             int bound = 2 * logic.N;
-            if (bound > maxGradientIndex)
+            if (bound > maxGradientDisplayIndex)
             {
-                bound = maxGradientIndex;
+                bound = (int)maxGradientDisplayIndex;
             }
             for (int x = 0; x < bound; x++)
             {
@@ -1407,9 +1597,9 @@ private void rebuildTestVectorCylinderMesh()
     float cylinderRadius = edgeRadius > 0f ? edgeRadius : 0.015f;
     int sides = Mathf.Max(3, edgeSides);
     appendCylinderToBucket(testVectorCylinderBucket, cellVector, testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[1, 0, 0], testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[0, 1, 0], testPoint, cylinderRadius, sides);
-    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.gridPoints[0, 0, 1], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[1, 0, 0], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[0, 1, 0], testPoint, cylinderRadius, sides);
+    appendCylinderToBucket(testVectorCylinderBucket, cellVector + logic.rotatedGridPoints[0, 0, 1], testPoint, cylinderRadius, sides);
     
 
     bool hasCylinder = testVectorCylinderBucket.markerCount > 0;
@@ -1461,7 +1651,11 @@ private void rebuildTestVectorCylinderMesh()
         {
             simplexCompute3DgizmoLogic.coloredMarker marker = markersBuffer[i];
             ColorMeshBucket bucket = getOrCreateBucket(marker.color, sharedMat);
-            appendIcosphereToBucket(bucket, marker.position, marker.diameter, srcVerts, srcTris);
+            float maxPos = MathF.Max(marker.position.x, MathF.Max(marker.position.y, marker.position.z));
+            if (maxPos < maxPointDisplayIndex)
+            {
+                appendIcosphereToBucket(bucket, marker.position, marker.diameter, srcVerts, srcTris);
+            }
         }
 
         if (logic.rotatedGridPoints != null)
@@ -1469,12 +1663,20 @@ private void rebuildTestVectorCylinderMesh()
             ColorMeshBucket highlightBucket = getOrCreateBucket(highlightColor, sharedMat);
             foreach (Vector3 p in logic.highlightedPoints)
             {
-                appendIcosphereToBucket(highlightBucket, p, pointSize * 2f, srcVerts, srcTris);
+                float maxPos = MathF.Max(p.x, MathF.Max(p.y, p.z));
+                if (maxPos < maxPointDisplayIndex)
+                {
+                    appendIcosphereToBucket(highlightBucket, p, pointSize * 2f, srcVerts,   srcTris);
+                }
             }
             ColorMeshBucket highlightBucket2 = getOrCreateBucket(highlightColor2, sharedMat);
             foreach (Vector3 p in logic.highlightedPoints2)
             {
-                appendIcosphereToBucket(highlightBucket2, p, pointSize * 0.8f, srcVerts, srcTris);
+                float maxPos = MathF.Max(p.x, MathF.Max(p.y, p.z));
+                if (maxPos < maxPointDisplayIndex)
+                {
+                    appendIcosphereToBucket(highlightBucket2, p, pointSize * 0.8f, srcVerts, srcTris);
+                }
             }
         }
 
@@ -1483,7 +1685,11 @@ private void rebuildTestVectorCylinderMesh()
             ColorMeshBucket mirrorBucket = getOrCreateBucket(mirrorColor, sharedMat);
             foreach (Vector3 p in logic.mirrorPoints)
             {
-                appendIcosphereToBucket(mirrorBucket, p, pointSize * 1.1f, srcVerts, srcTris);
+                float maxPos = MathF.Max(p.x, MathF.Max(p.y, p.z));
+                if (maxPos < maxPointDisplayIndex)
+                {
+                    appendIcosphereToBucket(mirrorBucket, p, pointSize * 1.1f, srcVerts, srcTris);
+                }
             }
         }
 
